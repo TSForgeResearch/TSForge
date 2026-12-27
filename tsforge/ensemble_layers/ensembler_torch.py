@@ -52,7 +52,7 @@ class Ensembler(nn.Module):
         """
         preds: (B, T, H, C, Q) torch.Tensor
         mask:  (B, T, H, C)    torch.Tensor, int/bool — 1=valid, 0=mask out
-        returns: (B, T, H, C, Q)
+        returns: (B, T, H, C, Q); a masked or NaN forecast stays NaN
         """
         B, T, H, C, Q = preds.shape
         stride = self.stride
@@ -90,6 +90,14 @@ class Ensembler(nn.Module):
 
         ensembled = ensembled.reshape(B_, S_, H_, CQ_)
         out = self._gather_windows_from_dates(ensembled, n_windows=T)
+
+        # a forecast that is masked or missing at its own FCD stays NaN; it is
+        # already left out of the other FCDs' pools. Losses must exclude these
+        # positions with torch.where before computing, not multiply by the mask.
+        missing = torch.isnan(preds_flat)
+        if mask_flat is not None:
+            missing = missing | (mask_flat == 0)
+        out = torch.where(missing, torch.full_like(out, float('nan')), out)
         return out.reshape(B, T, H, C, Q)
 
     def _reshape_windows_by_date(self, x, mask=None):
@@ -178,8 +186,11 @@ class Ensembler(nn.Module):
         preds_clean = torch.nan_to_num(preds)
         weighted_sum = torch.einsum('hi,bic->bhc', weight_matrix, valid.to(dtype) * preds_clean)
         w_sum = torch.einsum('hi,bic->bhc', weight_matrix, valid.to(dtype))
+        # never divide by 0, even in the branch torch.where discards: its backward
+        # still runs and 0 * (1/0) = NaN would reach every gradient
+        w_safe = torch.where(w_sum > 0, w_sum, torch.ones_like(w_sum))
         return torch.where(
-            w_sum > 0, weighted_sum / w_sum,
+            w_sum > 0, weighted_sum / w_safe,
             torch.tensor(float('nan'), dtype=dtype, device=device),
         )
 

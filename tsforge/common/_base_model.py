@@ -55,6 +55,10 @@ class _BaseLoss(nn.Module):
         y = y.reshape(B * T, H, C)
         preds = preds.reshape(B * T, H, C, -1)
         mask = batch["outsample_mask"].reshape(B * T, H, C).float()
+        # masked positions can hold NaN (e.g. the ensembler keeps a masked forecast
+        # NaN). Zero them before the loss: torch.where also zeroes their gradient,
+        # while multiplying by the mask afterwards would give NaN * 0 = NaN.
+        preds = torch.where(mask.bool().unsqueeze(-1), preds, torch.zeros_like(preds))
 
         if self.reduction == "flat":
             return self.loss_fn(preds=preds, targets=y, mask=mask)
