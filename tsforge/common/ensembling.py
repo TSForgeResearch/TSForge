@@ -18,7 +18,7 @@ class Ensembler:
         """
         preds: (B, T, H, C, Q)
         mask:  (B, T, H, C)    int — 1=valid, 0=mask out
-        returns: (B, T, H, C, Q)
+        returns: (B, T, H, C, Q); a masked or NaN forecast stays NaN
         """
         B, T, H, C, Q = preds.shape
 
@@ -63,6 +63,13 @@ class Ensembler:
         ensembled = ensembled.reshape(B_, S_, H_, CQ_)                           # (B, S, H, C*Q)
 
         out = self.ensembled_preds_reshape_for_windows(ensembled)                # (B, T, H, C*Q)
+
+        # a forecast that is masked or missing at its own FCD stays NaN; it is
+        # already left out of the other FCDs' pools
+        missing = np.isnan(preds_flat)
+        if mask_flat is not None:
+            missing |= mask_flat == 0
+        out = np.where(missing, np.nan, out)
 
         return out.reshape(B, T, H, C, Q)
 
