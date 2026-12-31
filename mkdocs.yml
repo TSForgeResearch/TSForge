@@ -81,6 +81,8 @@ nav:
       - Evaluation: guides/evaluation.md
       - Ensembling: guides/ensembling.md
   - Tutorials:
+      - Forking-sequences: tutorials/forking_sequences.ipynb
+      - Scale-invariant training: tutorials/scale_invariant_training.ipynb
       - Forecast volatility: tutorials/forecast_volatility.ipynb
       - Forecast ensembling: tutorials/forecast_ensembling.ipynb
   - API reference: api.md

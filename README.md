@@ -10,7 +10,7 @@
   <img src="https://img.shields.io/badge/python-3.11-7f77d4.svg" alt="Python 3.11"/>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-7f77d4.svg" alt="MIT license"/></a>
   <a href="https://openreview.net/forum?id=dXdycy7WCX"><img src="https://img.shields.io/badge/Forking--Sequences-TMLR%202026-7f77d4.svg" alt="Forking-Sequences, TMLR 2026"/></a>
-  <a href="https://arxiv.org/abs/2610.07324"><img src="https://img.shields.io/badge/Scale--Invariant%20Training-arXiv%202610.07324-7f77d4.svg" alt="Scale-Invariant Training, arXiv 2610.07324"/></a>
+  <a href="https://arxiv.org/abs/2610.07324"><img src="https://img.shields.io/badge/Scale--Invariant%20Training-ICLR%202027-7f77d4.svg" alt="Scale-Invariant Training, ICLR 2027"/></a>
 </p>
 
 <p align="center">
@@ -32,17 +32,11 @@
 ## Highlights
 
 - **Modular architectures.** Swap the tokenizer, input layer, encoder, decoder and output layer from a YAML file.
-- **Forking-sequences.** Train on many forecast creation dates in one encoder pass, or switch to window sampling with one parameter.
-- **Scale-invariant training.** Compute the loss on scaled or original values, and see how much the scale of your data drives training.
+- **[Forking-sequences](tutorials/forking_sequences.ipynb).** Train on many forecast creation dates in one encoder pass, or switch to window sampling with one parameter.
+- **[Scale-invariant training](tutorials/scale_invariant_training.ipynb).** Compute the loss on scaled or original values, and see how much the scale of your data drives training.
 - **Forecast stability.** Measure how much forecasts change between runs with excess volatility and sFPC, and reduce it by ensembling overlapping forecasts.
 - **Multi-dataset training.** Mix datasets with different horizons, weights and lengths in a single run.
 - **Scale.** Multi-GPU training with DDP, and sharded datasets for data that does not fit in memory.
-
-<p align="center">
-  <img src="figures/window_sampling.gif" width="48%" alt="Window sampling encodes each forecast window separately"/>
-  <img src="figures/forking_sequences.gif" width="48%" alt="Forking-sequences shares one encoder pass across windows"/>
-</p>
-<p align="center"><sub>Window sampling (left) encodes every forecast window separately. Forking-sequences (right) shares one encoder pass across all of them.</sub></p>
 
 ## Choices you can control
 
@@ -82,6 +76,8 @@ Each run saves its checkpoints and test forecasts to `outputs/<experiment_name>/
 
 | Notebook | What it covers |
 |---|---|
+| [Forking-sequences](tutorials/forking_sequences.ipynb) | Training on many forecast dates per encoder pass, compared with window sampling on cost, accuracy and stability |
+| [Scale-invariant training](tutorials/scale_invariant_training.ipynb) | How the space the loss is computed in decides which series a model learns from |
 | [Forecast volatility](tutorials/forecast_volatility.ipynb) | Two forecasters with the same accuracy and very different stability, and the metrics that tell them apart |
 | [Forecast ensembling](tutorials/forecast_ensembling.ipynb) | Combining overlapping forecasts to reduce volatility, and the trade-off with accuracy |
 | [Ensembling foundation models](notebooks/tsfm_ensembling_demo.ipynb) | The same idea applied zero-shot to Chronos-2 and TimesFM 2.5 |
@@ -104,12 +100,12 @@ Each run saves its checkpoints and test forecasts to `outputs/<experiment_name>/
   url     = {https://openreview.net/forum?id=dXdycy7WCX}
 }
 
-@article{stepka2026scaleinvariant,
-  title   = {Scale-Invariant Training for Time Series Foundation Models},
-  author  = {Stepka, Ignacy and Potosnak, Willa and Olivares, Kin G. and Dubrawski, Artur},
-  journal = {arXiv preprint arXiv:2610.07324},
-  year    = {2026},
-  url     = {https://arxiv.org/abs/2610.07324}
+@inproceedings{stepka2027scaleinvariant,
+  title     = {Scale-Invariant Training for Time Series Foundation Models},
+  author    = {Stepka, Ignacy and Potosnak, Willa and Olivares, Kin G. and Dubrawski, Artur},
+  booktitle = {International Conference on Learning Representations},
+  year      = {2027},
+  url       = {https://arxiv.org/abs/2610.07324}
 }
 ```
 

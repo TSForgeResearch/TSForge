@@ -33,6 +33,8 @@ python experiments/train_model.py dataset=my_data model=patchtst base.fcd_sample
 python experiments/train_model.py dataset=my_data model=patchtst base.fcd_samples=10 +experiment_name=forking_sequences
 ```
 
+The [Forking-sequences](../tutorials/forking_sequences.ipynb) tutorial runs this comparison on a small example.
+
 ## Choosing dates
 
 - **`heterogeneous`** draws a different start for each series, and only where the series has real data.

@@ -3,7 +3,7 @@ name: docs
 on:
   push:
     branches: [main]
-    paths: [docs/**, tutorials/**, figures/**, tsforge/**, mkdocs.yml, .github/workflows/docs.yml]
+    paths: [docs/**, tutorials/**, figures/**, tsforge/**, configs/**, mkdocs.yml, .github/workflows/docs.yml]
   workflow_dispatch:
 
 permissions:

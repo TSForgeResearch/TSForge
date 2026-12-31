@@ -2,6 +2,12 @@ mkdocs==1.6.1
 mkdocs-material==9.8.3
 mkdocs-jupyter==0.26.3
 mkdocstrings-python==2.0.12
-numpy
-matplotlib
 ipykernel
+matplotlib
+# the tutorials train small models on CPU
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.7.0+cpu
+numpy==1.26.4
+pandas==2.0.0
+omegaconf==2.3.0
+tqdm

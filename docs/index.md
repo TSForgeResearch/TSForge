@@ -11,7 +11,7 @@ hide: [navigation, toc]
 Most forecasting codebases benchmark whole models. TSForge benchmarks their components: vary one stage of the pipeline, hold the rest fixed, and trace each result back to its cause.
 
 [Get started](getting-started.md){ .md-button .md-button--primary }
-[Tutorials](tutorials/forecast_volatility.ipynb){ .md-button }
+[Tutorials](tutorials/forking_sequences.ipynb){ .md-button }
 
 </div>
 <div markdown>
@@ -56,4 +56,4 @@ Most forecasting codebases benchmark whole models. TSForge benchmarks their comp
 
 **Forking-Sequences: Statistically and Computationally Efficient Multi-Horizon Forecasting with Reduced Volatility.** Willa Potosnak, Malcolm Wolff, Mengfei Cao, Ruijun Ma, Tatiana Konstantinova, Dmitry Efimov, Michael W. Mahoney, Boris Oreshkin, Kin G. Olivares. *Transactions on Machine Learning Research*, 2026. [Read the paper](https://openreview.net/forum?id=dXdycy7WCX)
 
-**Scale-Invariant Training for Time Series Foundation Models.** Ignacy Stepka, Willa Potosnak, Kin G. Olivares, Artur Dubrawski. *arXiv*, 2026. [Read the paper](https://arxiv.org/abs/2610.07324)
+**Scale-Invariant Training for Time Series Foundation Models.** Ignacy Stepka, Willa Potosnak, Kin G. Olivares, Artur Dubrawski. *International Conference on Learning Representations*, 2027. [Read the paper](https://arxiv.org/abs/2610.07324)

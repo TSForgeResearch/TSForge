@@ -11,7 +11,7 @@ Inputs are normalized before they reach the model. The loss can then be computed
 | `norm` (default) | Model output with scaled targets | A series' scale does not affect its weight in training |
 | `denorm` | Forecasts in original units with the raw targets | High-scale series dominate |
 
-Converting back to original units before the loss multiplies each series' gradient by $b^p$, where $b$ is the scale it was divided by, such as its standard deviation, and $p$ is the degree of the loss (1 for MAE and quantile loss, 2 for MSE). [Scale-Invariant Training for Time Series Foundation Models](https://arxiv.org/abs/2610.07324) derives this and measures its effect.
+Converting back to original units before the loss multiplies each series' gradient by $b^p$, where $b$ is the scale it was divided by, such as its standard deviation, and $p$ is the degree of the loss (1 for MAE and quantile loss, 2 for MSE). [Scale-Invariant Training for Time Series Foundation Models](https://arxiv.org/abs/2610.07324) (ICLR 2027) derives this and measures its effect, and the [Scale-invariant training](../tutorials/scale_invariant_training.ipynb) tutorial shows it on small examples.
 
 ```bash
 for space in norm denorm; do
