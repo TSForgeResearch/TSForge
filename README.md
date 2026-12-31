@@ -49,7 +49,7 @@ Forecasting pipelines often fix these choices in code and leave them out of pape
 | How series are weighted in the loss | `loss_reduction` | Equally, or by number of windows |
 | Forecast dates per series in training | `fcd_samples` | One (window sampling) or many (forking-sequences) |
 | How those dates are drawn | `fcd_sampler` | Per series, or shared across the batch |
-| How datasets are mixed | `batch_mixing_strategy` | Pooled by weight, or in turn by horizon |
+| How datasets are mixed | `batch_mixing_strategy` | Pooled by weight, in turn by horizon, or a random dataset per item |
 
 See [Normalization and loss](https://tsforgeresearch.github.io/TSForge/guides/normalization-and-loss/) for the first three and [Forking-sequences](https://tsforgeresearch.github.io/TSForge/guides/forking-sequences/) for the next two.
 

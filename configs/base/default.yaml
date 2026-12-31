@@ -22,7 +22,7 @@ num_workers: 4
 drop_last: false
 lazy_loading: true        # True: datasets loaded on-demand, max_cached_datasets held in RAM at once; False: all datasets loaded into RAM at startup
 max_cached_datasets: 10   # (lazy_loading=True only) max datasets held in memory simultaneously; LRU eviction when exceeded
-batch_mixing_strategy: concat # Options: concat, round_robin
+batch_mixing_strategy: concat # Options: concat, round_robin, random_source
 weighted_batches: true    # false → per-dataset `weight` is ignored when building
                           # batches (uniform = equal slots per dataset). Weights
                           # stay readable in the config for loss-side weighting.
