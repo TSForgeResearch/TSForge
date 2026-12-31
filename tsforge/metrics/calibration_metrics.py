@@ -8,8 +8,26 @@ def ace(
     mask:      np.ndarray | None = None,
 ) -> float:
     """
-    Average Coverage Error (ACE).
-    For each quantile q, measures |empirical_coverage - q|, then averages.
+    Average coverage error.
+
+    For each quantile level q, takes the share of actual values at or below that
+    quantile's forecast and its distance from q, then averages over the levels.
+    0 is perfectly calibrated.
+
+    Parameters
+    ----------
+    preds : np.ndarray [B, T, H, C, Q]
+        Quantile forecasts.
+    targets : np.ndarray [B, T, H, C]
+        Actual values.
+    quantiles : list[float]
+        The Q quantile levels, e.g. [0.1, 0.5, 0.9].
+    mask : np.ndarray [B, T, H, C], optional
+        1 = scored, 0 = left out.
+
+    Returns
+    -------
+    float
     """
     errors = []
     for i, q in enumerate(quantiles):

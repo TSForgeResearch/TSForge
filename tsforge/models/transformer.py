@@ -128,6 +128,48 @@ class Model(nn.Module):
         return full[:, window_offset:window_offset + n_windows].contiguous()
 
 class Transformer(BaseModel):
+    """
+    Patch-based transformer in the style of PatchTST (`model_type: transformer`).
+
+    The history is cut into patches, encoded with causal attention, and projected to the
+    whole horizon from each forecast date.
+
+    Parameters
+    ----------
+    config : object
+        The merged config. The main settings are below.
+
+    Other Parameters
+    ----------------
+    tokenizer : str
+        Turns the series into tokens. "none" skips any stage.
+    input_layer : str
+        Embeds the tokens.
+    encoder : str
+        Encodes the history.
+    decoder : str
+        Runs between the encoder and the output layer.
+    output_layer : str
+        Maps features to forecasts.
+    context_len : int
+        Past steps each forecast reads.
+    horizon : int
+        Steps each forecast predicts.
+    patch_len : int
+        Time steps per patch. `context_len - patch_len` must be divisible by `stride`.
+    stride : int
+        Time steps between patches, and between forecast dates.
+    hidden_size : int
+        Width of the model.
+    linear_hidden_size : int
+        Width of the feed-forward layers.
+    n_layers : int
+        Number of layers.
+    n_heads : int
+        Attention heads per layer.
+    dropout : float
+        Dropout rate.
+    """
     # Reads a fixed context window, so norm_window_size defaults to context_len
     WINDOWED_CONTEXT = True
 

@@ -31,6 +31,4 @@ output_layer: linear_proj
 
 The `patchtst` encoder can also mix information across channels inside attention (MICA). Turn it on with `mica_mixer_type`: `betas`, `mlp` or `mlp_query`. See `configs/model/patchtstmica.yaml`.
 
-## Add your own
-
-Each stage has a small factory, such as `tsforge/encoders/_base_encoder.py`. Write the module, add a branch for its name there, and refer to that name in your model config.
+To write a new component, see [Add your own](add-your-own.md).

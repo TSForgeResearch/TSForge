@@ -25,7 +25,7 @@ from ._dataset import (
     LazyPerSeriesDataset,
     LazyDatasetCache,
 )
-from ._samplers import HorizonBatchSampler
+from ._samplers import HorizonBatchSampler, RandomSourceBatchSampler, SeededItems
 
 
 def history_rows(mcfg, horizon: int) -> Optional[int]:
@@ -49,6 +49,17 @@ def history_rows(mcfg, horizon: int) -> Optional[int]:
 
 
 class DataLoaderFactory:
+    """
+    Builds the training, validation and test loaders from the configs.
+
+    Parameters
+    ----------
+    mcfg : object
+        The `base` and `model` configs merged into one. `context_len` is filled in from the
+        dataset config.
+    dcfg : object
+        The dataset config, with `train`, `validation` and `test` lists of datasets.
+    """
     def __init__(self, mcfg, dcfg):
         self.mcfg = mcfg
         self.dcfg = dcfg
@@ -370,6 +381,16 @@ class DataLoaderFactory:
                 flat_offset += len(ds)   
 
         combined = ConcatDataset(all_datasets)
+        if self.mcfg.batch_mixing_strategy == "random_source":
+            sampler = RandomSourceBatchSampler(
+                group_datasets = group_datasets,
+                global_offsets = global_offsets,
+                batch_size     = self.mcfg.batch_size,
+                group_weights  = group_weights if getattr(self.mcfg, "weighted_batches", True) else None,
+                seed           = getattr(self.mcfg, "seed", 42),
+                rank           = rank,
+            )
+            return SeededItems(combined), sampler
         sampler  = HorizonBatchSampler(
             group_datasets        = group_datasets,
             group_weights         = group_weights,
@@ -386,6 +407,22 @@ class DataLoaderFactory:
         return combined, sampler
 
     def train_dataloader(self, distributed=False, rank=0, world_size=1) -> DataLoader:
+        """
+        Loader for the training split of every dataset in `train`.
+
+        Parameters
+        ----------
+        distributed : bool
+            If True, load only this process's share of the data.
+        rank : int
+            This process's index.
+        world_size : int
+            Number of processes.
+
+        Returns
+        -------
+        DataLoader
+        """
         if not self._horizon_groups:
             raise RuntimeError("No training datasets configured.")
         combined, batch_sampler = self._make_train_batch_sampler(
@@ -462,6 +499,19 @@ class DataLoaderFactory:
         )
 
     def val_dataloaders(self, epoch: int = 0) -> Dict[str, DataLoader]:
+        """
+        Loader for the validation splits, chosen by `val_strategy`.
+
+        Parameters
+        ----------
+        epoch : int
+            Changes the random choice of datasets for strategies that sample them.
+
+        Returns
+        -------
+        dict
+            One loader, under the key `val`.
+        """
         strategy = getattr(self.mcfg, "val_strategy", "exhaustive")
         rng      = np.random.default_rng(int(self._val_rng.integers(2**32)) + epoch)
 
@@ -488,6 +538,14 @@ class DataLoaderFactory:
             )
 
     def test_dataloaders(self, distributed=False, rank=0, world_size=1):
+        """
+        Loader for the test split of every dataset in `test`.
+
+        Returns
+        -------
+        dict
+            One loader, under the key `test`.
+        """
         return {"test": self._make_eval_dataloader(self.dcfg.test, "test")}
 
     def _resolve_context_len(self):

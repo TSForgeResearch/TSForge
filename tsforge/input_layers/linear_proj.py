@@ -6,9 +6,15 @@ from ..common._modules import PositionalEncoding
 
 class LinearProjectionLayer(nn.Module):
     """
-    Shared linear projection across all channels.
-    Flattens [B, C, P, d_model] → projects to [B, C, H*c_out].
-    Efficient and parameter-efficient — same weights for all channels.
+    Embeds each patch and adds a positional encoding (`input_layer: linear_proj`).
+
+    Maps [B, C, patches, patch_len] to [B, C, patches, hidden_size]. All channels share the
+    same weights.
+
+    Parameters
+    ----------
+    config : object
+        Uses `patch_len`, `hidden_size`, `pe_type`, `learn_pe` and `dropout`.
     """
     def __init__(self, config):
         super().__init__()

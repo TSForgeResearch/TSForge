@@ -52,6 +52,23 @@ def _standardize(x, stats, stride, norm_type, **kwargs):
     
 
 class Scaler(nn.Module):
+    """
+    Normalizes model inputs and targets, and returns forecasts to their original units.
+
+    Every time step uses the mean and standard deviation of the steps up to and including
+    it, so no future values are used.
+
+    Parameters
+    ----------
+    scaler_type : str
+        "standard", "revin" (adds a learned scale and shift) or "none".
+    stride : int
+        Time steps between consecutive forecast dates.
+    eps : float
+        Added to the variance to avoid dividing by zero.
+    norm_window_size : int
+        How many past steps the statistics use. -1 uses all history so far.
+    """
     def __init__(self, scaler_type, stride, eps=1e-5, norm_window_size=-1):
         super().__init__()
         self.eps = eps

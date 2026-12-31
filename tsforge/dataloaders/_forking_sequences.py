@@ -109,42 +109,56 @@ def n_valid_fcds(T: int, context_len: int, horizon: int, stride: int) -> int:
 
 class ForkingSequences:
     """
-    Reformat a full-series batch into forking-sequence model inputs.
+    Turns a batch of series into model inputs and targets for one or many forecast dates.
 
     Parameters
     ----------
     context_len : int
-    stride      : int
-    fcd_sampler    : str    'heterogeneous' (default) | 'homogeneous'
-
-    fcd_samples != -1  (training)
-        Sampler picks window_start such that the block fits within [0, S-1].
-        The train series is extended by H-1 masked val rows, so the last H-1
-        windows within train are now reachable. Predictions landing in the
-        masked extension rows have outsample_mask=0 and contribute nothing
-        to the loss.
-
-    fcd_samples == -1  (val / test)
-        The full series is consumed (ctx_rows + eval rows + H-1 extension).
-        _unfold_windows produces floor((S - L - H) / step) + 1 windows.
-        ctx_rows and extension rows have available_mask=0, so predictions
-        landing there are excluded from the loss. Any incomplete trailing
-        window is dropped — no overflow.
-
-    Inputs  (left-padded, from collate)
-    ------------------------------------
-    x_enc : [B, S, C, 1+Vh]
-    available_mask : [B, S, C]  0=pad/missing, 1=real
-    norm_lead : int, optional   the first norm_lead rows only enter the normalization
-                                statistics; every window starts after them
-
-    Outputs
-    -------
-    insample_y     : [B, enc_size, C, 1+Vh]    enc_size = block_len - H
-    outsample_y    : [B, n_fcds,   H,  C]
-    outsample_mask : [B, n_fcds,   H,  C]      0 where loss should be ignored
-    available_mask : [B, enc_size, C]
+        History each forecast reads. -1 uses all of it.
+    fcd_samples : int
+        Forecast dates per series. -1 uses every date.
+    patch_len : int
+        Patch length of the model, 1 if it has none.
+    stride : int
+        Time steps between consecutive forecast dates.
+    fcd_sampler : str
+        "heterogeneous" draws a start for each series, only where it has data.
+        "homogeneous" uses one start for the whole batch.
+    norm_window_size : int
+        How many past steps the normalization statistics use. -1 uses all history so far.
+    blocked : bool
+        Cover every date in blocks of `fcd_samples` dates instead of sampling (evaluation).
+    fcd_seed : int
+        Seed for drawing dates. The draw depends only on this and the training step.
     """
+
+    # fcd_samples != -1  (training)
+    #     Sampler picks window_start such that the block fits within [0, S-1].
+    #     The train series is extended by H-1 masked val rows, so the last H-1
+    #     windows within train are now reachable. Predictions landing in the
+    #     masked extension rows have outsample_mask=0 and contribute nothing
+    #     to the loss.
+    #
+    # fcd_samples == -1  (val / test)
+    #     The full series is consumed (ctx_rows + eval rows + H-1 extension).
+    #     _unfold_windows produces floor((S - L - H) / step) + 1 windows.
+    #     ctx_rows and extension rows have available_mask=0, so predictions
+    #     landing there are excluded from the loss. Any incomplete trailing
+    #     window is dropped — no overflow.
+    #
+    # Inputs  (left-padded, from collate)
+    # ------------------------------------
+    # x_enc : [B, S, C, 1+Vh]
+    # available_mask : [B, S, C]  0=pad/missing, 1=real
+    # norm_lead : int, optional   the first norm_lead rows only enter the normalization
+    #                             statistics; every window starts after them
+    #
+    # Outputs
+    # -------
+    # insample_y     : [B, enc_size, C, 1+Vh]    enc_size = block_len - H
+    # outsample_y    : [B, n_fcds,   H,  C]
+    # outsample_mask : [B, n_fcds,   H,  C]      0 where loss should be ignored
+    # available_mask : [B, enc_size, C]
 
     SAMPLERS = {"heterogeneous", "homogeneous"}
 

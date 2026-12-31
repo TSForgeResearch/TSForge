@@ -4,10 +4,15 @@ import torch.nn as nn
 
 class LSTMEncoder(nn.Module):
     """
-    nn.LSTM with batch_first=True handles the sequential computation internally.
-    Given input [B*C, seq_len, hidden_size], it processes all timesteps in order
-    and returns [B*C, seq_len, hidden_size] where each position's output
-    encodes all prior context via the recurrent hidden state.
+    Recurrent encoder (`encoder: lstm`).
+
+    Maps [B * C, time, hidden_size] to the same shape. Each output depends only on that step
+    and earlier ones.
+
+    Parameters
+    ----------
+    config : object
+        Uses `hidden_size`, `n_layers` and `dropout`.
     """
     def __init__(self, config):
         super().__init__()

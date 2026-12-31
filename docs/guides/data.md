@@ -21,6 +21,9 @@ Every item in a batch shares a horizon, so datasets are grouped by horizon. Sett
 |---|---|
 | `concat` | Pools the datasets in each horizon group by `weight`, then shuffles |
 | `round_robin` | Takes one batch from each horizon group in turn |
+| `random_source` | Draws a random dataset by `weight`, then a random series from it, for every item |
+
+With `concat` and `round_robin`, a dataset's share of training also depends on its size and on which datasets have the same horizon. With `random_source` it depends only on `weight`, so models that group datasets by horizon and models that use `horizon_override` train on the same mix.
 
 Set `base.weighted_batches=false` to ignore the weights when building batches.
 

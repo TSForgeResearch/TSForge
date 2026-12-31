@@ -48,6 +48,37 @@ class Model(nn.Module):
 
 
 class CNN(BaseModel):
+    """
+    Model with a stack of causal dilated convolutions (`model_type: cnn`).
+
+    The features at each forecast date are projected to the whole horizon.
+
+    Parameters
+    ----------
+    config : object
+        The merged config. The main settings are below.
+
+    Other Parameters
+    ----------------
+    tokenizer : str
+        Turns the series into tokens. "none" skips any stage.
+    input_layer : str
+        Embeds the tokens.
+    encoder : str
+        Encodes the history.
+    decoder : str
+        Runs between the encoder and the output layer.
+    output_layer : str
+        Maps features to forecasts.
+    horizon : int
+        Steps each forecast predicts.
+    hidden_size : int
+        Channels per layer.
+    kernel_size : int
+        Filter width.
+    dilations : list[int]
+        One layer per value. Larger values reach further back.
+    """
     def __init__(self, config):
         super().__init__(config)
 

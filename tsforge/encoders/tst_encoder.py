@@ -18,7 +18,16 @@ def get_activation_fn(activation):
 
 class TSTEncoder(nn.Module):
     """
-    TSTEncoder
+    Causal transformer encoder (`encoder: patchtst`).
+
+    Maps [B * C, patches, hidden_size] to the same shape. Within a layer, each patch attends
+    only to itself and earlier patches, up to `context_len` back.
+
+    Parameters
+    ----------
+    config : object
+        Uses `n_layers`, `n_heads`, `hidden_size`, `linear_hidden_size`, `activation`,
+        `norm`, `dropout`, `res_attention` and, to mix channels, `mica_mixer_type`.
     """
     def __init__(
         self,

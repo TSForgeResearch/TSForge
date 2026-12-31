@@ -10,6 +10,22 @@ def mae(
     targets: np.ndarray,               # [B, T, H, C]
     mask:    np.ndarray | None = None, # [B, T, H, C]
 ) -> float:
+    """
+    Mean absolute error.
+
+    Parameters
+    ----------
+    preds : np.ndarray [B, T, H, C]
+        Point forecasts.
+    targets : np.ndarray [B, T, H, C]
+        Actual values.
+    mask : np.ndarray [B, T, H, C], optional
+        1 = scored, 0 = left out.
+
+    Returns
+    -------
+    float
+    """
     err = np.abs(preds - targets)
     if mask is not None:
         return (err * mask).sum() / max(mask.sum(), 1)
@@ -21,6 +37,22 @@ def mse(
     targets: np.ndarray,               # [B, T, H, C]
     mask:    np.ndarray | None = None,
 ) -> float:
+    """
+    Mean squared error.
+
+    Parameters
+    ----------
+    preds : np.ndarray [B, T, H, C]
+        Point forecasts.
+    targets : np.ndarray [B, T, H, C]
+        Actual values.
+    mask : np.ndarray [B, T, H, C], optional
+        1 = scored, 0 = left out.
+
+    Returns
+    -------
+    float
+    """
     err = (preds - targets) ** 2
     if mask is not None:
         return (err * mask).sum() / max(mask.sum(), 1)
@@ -32,6 +64,22 @@ def rmse(
     targets: np.ndarray,
     mask:    np.ndarray | None = None,
 ) -> float:
+    """
+    Root mean squared error: the square root of `mse`.
+
+    Parameters
+    ----------
+    preds : np.ndarray [B, T, H, C]
+        Point forecasts.
+    targets : np.ndarray [B, T, H, C]
+        Actual values.
+    mask : np.ndarray [B, T, H, C], optional
+        1 = scored, 0 = left out.
+
+    Returns
+    -------
+    float
+    """
     return np.sqrt(mse(preds, targets, mask))
 
 
@@ -41,6 +89,24 @@ def mape(
     mask:    np.ndarray | None = None,
     eps:     float = 1e-8,
 ) -> float:
+    """
+    Mean absolute percentage error, as a fraction: 0.1 means 10%.
+
+    Parameters
+    ----------
+    preds : np.ndarray [B, T, H, C]
+        Point forecasts.
+    targets : np.ndarray [B, T, H, C]
+        Actual values.
+    mask : np.ndarray [B, T, H, C], optional
+        1 = scored, 0 = left out.
+    eps : float
+        Added to the denominator to avoid dividing by zero.
+
+    Returns
+    -------
+    float
+    """
     err = np.abs((targets - preds) / (np.abs(targets) + eps))
     if mask is not None:
         return (err * mask).sum() / max(mask.sum(), 1)
@@ -53,6 +119,24 @@ def smape(
     mask:    np.ndarray | None = None,
     eps:     float = 1e-8,
 ) -> float:
+    """
+    Symmetric mean absolute percentage error, as a fraction between 0 and 2.
+
+    Parameters
+    ----------
+    preds : np.ndarray [B, T, H, C]
+        Point forecasts.
+    targets : np.ndarray [B, T, H, C]
+        Actual values.
+    mask : np.ndarray [B, T, H, C], optional
+        1 = scored, 0 = left out.
+    eps : float
+        Added to the denominator to avoid dividing by zero.
+
+    Returns
+    -------
+    float
+    """
     err = 2 * np.abs(targets - preds) / (np.abs(targets) + np.abs(preds) + eps)
     if mask is not None:
         return (err * mask).sum() / max(mask.sum(), 1)
@@ -67,13 +151,28 @@ def quantile_loss(
     aggregate='mean',
 ) -> float:
     """
-    quantile_loss() returns the *mean pinball loss* across quantiles:
-    QL = (1 / Q) * Σ_q L_q(y, ŷ_q)
+    Mean quantile (pinball) loss over the quantile levels.
 
-    where L_q is the pinball loss:
+    For level q, the loss is `q * (y - ŷ)` when the forecast is too low and
+    `(1 - q) * (ŷ - y)` when it is too high.
 
-        L_q(y, ŷ) = (y - ŷ) * q         if y >= ŷ
-                  = (ŷ - y) * (1 - q)    if y <  ŷ
+    Parameters
+    ----------
+    preds : np.ndarray [B, T, H, C, Q]
+        Quantile forecasts.
+    targets : np.ndarray [B, T, H, C]
+        Actual values. May also have a quantile axis, [B, T, H, C, Q], to compare
+        two sets of quantiles level by level.
+    quantiles : list[float]
+        The Q quantile levels, e.g. [0.1, 0.5, 0.9].
+    mask : np.ndarray [B, T, H, C], optional
+        1 = scored, 0 = left out.
+    aggregate : str or None
+        "mean" returns the average. None returns the loss of every element.
+
+    Returns
+    -------
+    float, or np.ndarray [B, T, H, C, Q] if aggregate is None
     """
 
     if targets.ndim < preds.ndim:
@@ -100,6 +199,28 @@ def coverage(
     hi_idx:    int = -1,
     mask:      np.ndarray | None = None,
 ) -> float:
+    """
+    Share of actual values that fall inside a prediction interval.
+
+    Parameters
+    ----------
+    preds : np.ndarray [B, T, H, C, Q]
+        Quantile forecasts.
+    targets : np.ndarray [B, T, H, C]
+        Actual values.
+    quantiles : list[float]
+        The Q quantile levels, e.g. [0.1, 0.5, 0.9].
+    mask : np.ndarray [B, T, H, C], optional
+        1 = scored, 0 = left out.
+    lo_idx : int
+        Position in the quantile axis of the interval's lower bound.
+    hi_idx : int
+        Position of the upper bound. The defaults use the first and last quantiles.
+
+    Returns
+    -------
+    float
+    """
     lo   = preds[..., lo_idx]                                          # [B, T, H, C]
     hi   = preds[..., hi_idx]                                          # [B, T, H, C]
     hits = ((targets >= lo) & (targets <= hi)).astype(np.float32)
@@ -117,6 +238,29 @@ def crps(
     scale:     bool = False,
     eps:       float = 1e-8,
 ) -> float:
+    """
+    Continuous ranked probability score, approximated by twice the mean quantile loss.
+
+    Parameters
+    ----------
+    preds : np.ndarray [B, T, H, C, Q]
+        Quantile forecasts.
+    targets : np.ndarray [B, T, H, C]
+        Actual values.
+    quantiles : list[float]
+        The Q quantile levels, e.g. [0.1, 0.5, 0.9].
+    mask : np.ndarray [B, T, H, C], optional
+        1 = scored, 0 = left out.
+    scale : bool
+        If True, divide by the mean absolute actual value (sCRPS), with one denominator
+        for all series. `wql` scales each window separately.
+    eps : float
+        Added to the denominator to avoid dividing by zero.
+
+    Returns
+    -------
+    float
+    """
     errors = targets[..., np.newaxis] - preds              # [B, T, H, C, Q]
     q      = np.array(quantiles, dtype=preds.dtype)
     loss   = 2 * np.maximum(q * errors, (q - 1) * errors) # [B, T, H, C, Q]
@@ -144,10 +288,31 @@ def mase(
     eps:      float = 1e-8,
 ) -> float:
     """
-    MASE = (1 / H) * Σ_h |y_{t+h} - ŷ_{t+h}| / ((1 / (T-m)) * Σ_j |y_j - y_{j-m}|)
+    Mean absolute scaled error.
 
-    Scale is the in-sample seasonal naive MAE per series/channel (and per
-    forecast creation date if insample is [B, T, L, C]). NaNs in insample are ignored.
+    The absolute error is divided by the in-sample error of a seasonal naive forecast,
+    computed per series and channel. NaNs in `insample` are ignored.
+
+    Parameters
+    ----------
+    preds : np.ndarray [B, T, H, C]
+        Point forecasts.
+    targets : np.ndarray [B, T, H, C]
+        Actual values.
+    insample : np.ndarray [B, L, C] or [B, T, L, C]
+        History used for the scale. The second form gives each forecast date its own.
+    seasonality : int
+        Season length of the naive forecast, e.g. 24 for hourly data with a daily cycle.
+    mask : np.ndarray [B, T, H, C], optional
+        1 = scored, 0 = left out.
+    eps : float
+        Added to the denominator to avoid dividing by zero.
+
+    Returns
+    -------
+    float
+        With a mask, each window is averaged over its scored steps, and windows then
+        count equally.
     """
     scale = np.nanmean(np.abs(insample[..., seasonality:, :] - insample[..., :-seasonality, :]),
                        axis=-2)                                # [B, C] or [B, T, C]
@@ -174,10 +339,28 @@ def wql(
     eps:       float = 1e-8,
 ) -> float:
     """
-    WQL = (2 / |Q|) * Σ_q Σ_h QL_q(y_{t+h}, ŷ^(q)_{t+h}) / Σ_h |y_{t+h}|
+    Weighted quantile loss.
 
-    Computed per series/window/channel (sum over H), then averaged.
-    For the dataset-level version (sums over all series), use crps(..., scale=True).
+    Twice the quantile loss divided by the sum of absolute actual values. It is computed
+    per window and channel, then averaged, so each window counts equally. For one
+    denominator over the whole dataset, use `crps` with `scale=True`.
+
+    Parameters
+    ----------
+    preds : np.ndarray [B, T, H, C, Q]
+        Quantile forecasts.
+    targets : np.ndarray [B, T, H, C]
+        Actual values.
+    quantiles : list[float]
+        The Q quantile levels, e.g. [0.1, 0.5, 0.9].
+    mask : np.ndarray [B, T, H, C], optional
+        1 = scored, 0 = left out.
+    eps : float
+        Added to the denominator to avoid dividing by zero.
+
+    Returns
+    -------
+    float
     """
     errors = targets[..., np.newaxis] - preds                  # [B, T, H, C, Q]
     q      = np.array(quantiles, dtype=preds.dtype)

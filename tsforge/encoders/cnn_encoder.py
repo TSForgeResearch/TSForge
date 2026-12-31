@@ -49,6 +49,17 @@ class ConvBlock(nn.Module):
 
 
 class CNNEncoder(nn.Module):
+    """
+    Causal dilated convolutions (`encoder: cnn`).
+
+    Maps [B * C, 1, time] to [B * C, time, hidden_size]. Each output depends only on that
+    step and earlier ones.
+
+    Parameters
+    ----------
+    config : object
+        Uses `hidden_size`, `kernel_size`, `dilations`, `activation` and `in_channels`.
+    """
     def __init__(self, config):
         super().__init__()
         dims = [config.in_channels] + [config.hidden_size] * len(config.dilations)

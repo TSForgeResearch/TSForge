@@ -80,9 +80,17 @@ nav:
       - Training: guides/training.md
       - Evaluation: guides/evaluation.md
       - Ensembling: guides/ensembling.md
+      - Pretraining a foundation model: guides/pretraining.md
+      - Add your own: guides/add-your-own.md
   - Tutorials:
       - Forking-sequences: tutorials/forking_sequences.ipynb
       - Scale-invariant training: tutorials/scale_invariant_training.ipynb
       - Forecast volatility: tutorials/forecast_volatility.ipynb
       - Forecast ensembling: tutorials/forecast_ensembling.ipynb
-  - API reference: api.md
+  - API reference:
+      - Overview: api/index.md
+      - Core: api/core.md
+      - Models: api/models.md
+      - Components: api/components.md
+      - Losses and metrics: api/losses-metrics.md
+      - Ensembling: api/ensembling.md

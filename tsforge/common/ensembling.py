@@ -1,6 +1,27 @@
 import numpy as np
 
 class Ensembler:
+    """
+    Combine overlapping forecasts of the same target date to make them more stable.
+
+    Each forecast is replaced by a combination of itself and the earlier forecasts of its
+    date. Later forecasts are never used.
+
+    Parameters
+    ----------
+    ensemble_method : str
+        "mean", "median", "ewm" (exponentially weighted mean) or "identity" (no change).
+    stride : int
+        Time steps between consecutive forecast dates. Must be smaller than the horizon.
+
+    Other Parameters
+    ----------------
+    alpha : float
+        For "ewm": the forecast made k dates earlier gets weight `(1 - alpha)**k`.
+        In (0, 1], 0.5 by default. Higher values rely more on the newest forecast.
+    window_size : int, optional
+        The most forecasts to combine, counting the current one. All by default.
+    """
     def __init__(self, ensemble_method='mean', stride=1, **kwargs):
         self.kwargs = kwargs
         self.stride = stride
@@ -16,9 +37,19 @@ class Ensembler:
 
     def ensemble(self, preds, mask=None):
         """
-        preds: (B, T, H, C, Q)
-        mask:  (B, T, H, C)    int — 1=valid, 0=mask out
-        returns: (B, T, H, C, Q); a masked or NaN forecast stays NaN
+        Ensemble a set of forecasts.
+
+        Parameters
+        ----------
+        preds : np.ndarray [B, T, H, C, Q]
+            Forecasts from T consecutive dates.
+        mask : np.ndarray [B, T, H, C], optional
+            1 = valid, 0 = left out.
+
+        Returns
+        -------
+        np.ndarray [B, T, H, C, Q]
+            A masked or NaN forecast stays NaN.
         """
         B, T, H, C, Q = preds.shape
 

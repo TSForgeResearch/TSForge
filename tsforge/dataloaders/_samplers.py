@@ -1,7 +1,10 @@
 import itertools
 
 import numpy as np
-from torch.utils.data import Sampler
+import torch
+from torch.utils.data import Dataset, Sampler
+
+from ..common._utils import mix_seed
 
 
 class HorizonBatchSampler(Sampler):
@@ -143,3 +146,77 @@ class HorizonBatchSampler(Sampler):
                 n = (n // self.batch_size) * self.batch_size
             total += max(1, n // self.batch_size // max(1, self.world_size))
         return total
+
+
+class RandomSourceBatchSampler(Sampler):
+    """
+    Endless IID batches: every item is a random source, then a uniformly random series of it,
+    with replacement.
+
+    Items of one batch must share a horizon, so each batch first draws its (horizon,
+    is_multivariate) group with probability proportional to the group's total source weight.
+    Every source then has a chance proportional to its weight whatever the grouping, so models
+    trained with and without `horizon_override` see the same data mix.
+
+    Batch number `step` is a function of (seed, rank, step) only. Yields (index, item seed)
+    pairs for `SeededItems`.
+
+    Parameters
+    ----------
+    group_datasets, global_offsets : dict
+        Datasets of each group and their offsets in the concatenated dataset.
+    batch_size : int
+        Items per batch.
+    group_weights : dict, optional
+        Source weights of each group. None gives every source the same chance.
+    seed, rank : int
+        Random seed and process index.
+    """
+
+    def __init__(self, group_datasets, global_offsets, batch_size, group_weights=None, seed=0, rank=0):
+        self.batch_size = int(batch_size)
+        self.seed = int(seed)
+        self.rank = int(rank)
+        self.groups = []                       # (offset and n_series of each source, source probabilities)
+        totals = []
+        for key in sorted(group_datasets.keys()):
+            weights = [1.0] * len(group_datasets[key]) if group_weights is None else group_weights[key]
+            kept = [(offset, len(ds), float(w))
+                    for ds, offset, w in zip(group_datasets[key], global_offsets[key], weights)
+                    if len(ds) > 0 and w > 0]
+            if kept:
+                w = np.array([k[2] for k in kept])
+                self.groups.append((np.array([k[:2] for k in kept], dtype=np.int64), w / w.sum()))
+                totals.append(w.sum())
+        if not self.groups:
+            raise RuntimeError("no training source has a series and a positive weight")
+        self.group_probs = np.array(totals) / np.sum(totals)
+
+    def batch(self, step: int) -> list:
+        rng = np.random.default_rng(mix_seed(self.seed, self.rank, step))
+        sources, probs = self.groups[rng.choice(len(self.groups), p=self.group_probs)]
+        drawn = sources[rng.choice(len(sources), size=self.batch_size, p=probs)]
+        indices = drawn[:, 0] + rng.integers(drawn[:, 1])
+        item_seeds = rng.integers(2**63 - 1, size=self.batch_size)
+        return list(zip(indices.tolist(), item_seeds.tolist()))
+
+    def __iter__(self):
+        for step in itertools.count():
+            yield self.batch(step)
+
+
+class SeededItems(Dataset):
+    """Reads item (index, seed) with torch's generator set to `seed`, so any random choice made
+    while loading it does not depend on the worker or on what was loaded before."""
+
+    def __init__(self, dataset):
+        self.dataset = dataset
+
+    def __len__(self):
+        return len(self.dataset)
+
+    def __getitem__(self, item):
+        index, seed = item
+        with torch.random.fork_rng(devices=[]):
+            torch.manual_seed(seed)
+            return self.dataset[index]

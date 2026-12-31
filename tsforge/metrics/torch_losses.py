@@ -4,6 +4,18 @@
 import torch
 
 class LossFunction:
+    """
+    A training loss, as stored in `LOSSES`.
+
+    Parameters
+    ----------
+    fn : callable
+        Called as `fn(preds, targets, mask=None, reduction="mean")`, plus `quantiles` for
+        quantile losses. With `reduction="none"` it must return one value per target.
+    quantiles : list[float], optional
+        Quantile levels. The model then outputs one value per level. None for point
+        losses, which use a single output.
+    """
     def __init__(self, fn, quantiles=None):
         self.fn = fn
         self.quantiles = quantiles
@@ -82,6 +94,18 @@ def _quantile_loss(
 
 
 def get_loss(name: str) -> LossFunction:
+    """
+    Look up a training loss by the name used in `base.loss`.
+
+    Parameters
+    ----------
+    name : str
+        "quantile", "mae", "mse" or "huber".
+
+    Returns
+    -------
+    LossFunction
+    """
     if name not in LOSSES:
         raise ValueError(f"Unknown loss '{name}'. Available: {list(LOSSES.keys())}")
     return LOSSES[name]

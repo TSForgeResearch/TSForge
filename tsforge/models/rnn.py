@@ -46,6 +46,38 @@ class Model(nn.Module):
         return output
 
 class RNN(BaseModel):
+    """
+    Recurrent model (`model_type: rnn`), with an RNN or LSTM encoder.
+
+    The encoder reads the series one step at a time, and its state at each forecast date is
+    projected to the whole horizon.
+
+    Parameters
+    ----------
+    config : object
+        The merged config. The main settings are below.
+
+    Other Parameters
+    ----------------
+    tokenizer : str
+        Turns the series into tokens. "none" skips any stage.
+    input_layer : str
+        Embeds the tokens.
+    encoder : str
+        Encodes the history.
+    decoder : str
+        Runs between the encoder and the output layer.
+    output_layer : str
+        Maps features to forecasts.
+    horizon : int
+        Steps each forecast predicts.
+    hidden_size : int
+        Width of the hidden state.
+    n_layers : int
+        Number of stacked layers.
+    dropout : float
+        Dropout rate.
+    """
     def __init__(self, config):
         super().__init__(config)
 

@@ -96,13 +96,23 @@ class _BaseLoss(nn.Module):
         return (ell * valid).sum() / valid.sum().clamp(min=1)
 
 class DenormSpaceLoss(_BaseLoss):
-    """Denorms preds before computing loss."""
+    """
+    Loss in original units (`loss_space: denorm`): scale-contaminated training.
+
+    Forecasts are returned to their original units and compared with the raw targets, so
+    large-scale series count more.
+    """
     def forward(self, batch):
         batch = self.scaler(batch, norm_type='denorm')
         return batch, self._compute(batch)
 
 class NormSpaceLoss(_BaseLoss):
-    """Keeps preds in norm space, norms targets to match."""
+    """
+    Loss on scaled values (`loss_space: norm`, the default): scale-invariant training.
+
+    Targets are scaled with the same statistics as the inputs, so a series' scale does not
+    affect its weight.
+    """
     def forward(self, batch):
         batch = self.scaler(batch, norm_type='norm_targets')
         return batch, self._compute(batch)
@@ -110,18 +120,14 @@ class NormSpaceLoss(_BaseLoss):
 
 class BaseModel(nn.Module):
     """
-    nn.Module base that also owns the step-based training loop.
+    Base class of every model. It handles normalization, the loss, training and prediction.
 
-    Subclass responsibilities
-    ─────────────────────────
-    __init__(self, ...)
-        Call super().__init__(). Build architecture only — no training args.
+    A subclass calls `super().__init__(config)`, builds its layers and implements `forward`.
 
-    forward(self, batch) -> Tensor
-        Implement the forward pass. batch is the output of forking-sequences.
-
-    compute_loss(self, pred, batch) -> Tensor   [optional]
-        Default: MSE against outsample_y. Override for custom losses.
+    Parameters
+    ----------
+    config : object
+        The `base` and `model` configs merged into one, with settings as attributes.
     """
 
     #: Whether this architecture reads a fixed context window. Windowed models
@@ -311,6 +317,21 @@ class BaseModel(nn.Module):
 
     @abstractmethod
     def forward(self, batch: Dict[str, Tensor]) -> Tensor:
+        """
+        Forecast from a prepared batch. Subclasses implement this.
+
+        Parameters
+        ----------
+        batch : dict
+            Normalized inputs. The main entries are `insample_y` [B, time, C, 1 + covariates],
+            with the target first, `available_mask` [B, time, C], `horizon` and `fcd_samples`,
+            the number of forecast dates T.
+
+        Returns
+        -------
+        torch.Tensor [B, T, H, C, Q]
+            Normalized forecasts. Q is 1 for point losses.
+        """
         ...
 
     def setup_training(
@@ -526,6 +547,23 @@ class BaseModel(nn.Module):
 
     @torch.no_grad()
     def predict(self, loader, device=None):
+        """
+        Forecast every batch of a loader, in original units.
+
+        Parameters
+        ----------
+        loader : DataLoader
+            A loader from `DataLoaderFactory.test_dataloaders`.
+        device : torch.device, optional
+            Where to run. The model stays where it is by default.
+
+        Returns
+        -------
+        dict
+            One entry per dataset. Univariate datasets hold one entry per series, each with
+            `preds` [T, H, Q], `targets` [T, H] and `outsample_mask` [T, H]. Multivariate
+            datasets hold `channel_ids` and the same three arrays with a channel axis after H.
+        """
         self.eval()
         if device is not None:
             self.to(device)
@@ -589,6 +627,17 @@ class BaseModel(nn.Module):
             logger.info("  [val/%s] step %d  %s", name, self.global_step, parts)
 
     def fit(self) -> Dict[str, Dict[str, float]]:
+        """
+        Run the training loop. `tsforge.common.train.train` sets the model up and calls this.
+
+        Saves `best.pt`, the weights with the lowest validation loss, and `final.pt` in the
+        checkpoint folder. The model in memory keeps the final weights.
+
+        Returns
+        -------
+        dict
+            Metrics from the last validation check.
+        """
         self._assert_training_ready()
 
         # Deliberate second reseed, not redundant with set_determinism().
@@ -710,7 +759,23 @@ class BaseModel(nn.Module):
         model: nn.Module,
         map_location: str = "cpu",
     ) -> nn.Module:
-        """Load only model weights — no training state needed."""
+        """
+        Load weights from a checkpoint into a model, without the optimizer or training step.
+
+        Parameters
+        ----------
+        path : str or Path
+            A checkpoint such as `best.pt`.
+        model : nn.Module
+            A model built with the same architecture settings.
+        map_location : str
+            Device to load onto.
+
+        Returns
+        -------
+        nn.Module
+            The same model.
+        """
         ckpt  = torch.load(path, map_location=map_location)
         state = ckpt.get("model", ckpt.get("model_state_dict", ckpt))
         model.load_state_dict(state, strict=True)

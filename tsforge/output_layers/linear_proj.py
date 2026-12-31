@@ -4,9 +4,15 @@ import torch.nn as nn
 
 class LinearProjectionLayer(nn.Module):
     """
-    Shared linear projection across all channels.
-    Flattens [B, C, P, d_model] → projects to [B, C, H*c_out].
-    Efficient and parameter-efficient — same weights for all channels.
+    Projects each forecast date's features to the whole horizon (`output_layer: linear_proj`).
+
+    Maps [B, C, T, patches, hidden_size] to [B, C, T, H * outputs], with one output per
+    quantile. All channels share the same weights.
+
+    Parameters
+    ----------
+    config : object
+        Uses `horizon` and `head_dropout`.
     """
     def __init__(self, config):
         super().__init__()

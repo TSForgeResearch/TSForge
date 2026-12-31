@@ -33,21 +33,33 @@ def train(
     loss_fn:     Optional[Callable[[Tensor, Tensor], Tensor]] = None,
 ) -> Dict[str, Dict[str, float]]:
     """
-    Single-process training loop.
+    Train a model in a single process.
+
+    Uses AdamW with a cosine learning rate schedule that ends at a tenth of `learning_rate`.
 
     Parameters
     ----------
-    model        Any BaseModel subclass (not yet set up for training).
-    mcfg         Model/training config namespace.
-    train_loader DataLoader from factory.train_dataloader().
-    val_loaders  Dict of DataLoaders from factory.val_dataloaders().
-    device       Defaults to CUDA if available, else CPU.
-    seed         Random seed.
-    resume       Path to checkpoint to resume from (optional).
+    model : BaseModel
+        An untrained model.
+    mcfg : object
+        The merged config the model was built with.
+    train_loader : DataLoader
+        From `DataLoaderFactory.train_dataloader`.
+    val_loaders : dict
+        From `DataLoaderFactory.val_dataloaders`.
+    device : torch.device, optional
+        Uses a GPU if there is one.
+    seed : int
+        Seed for sampling forecast dates and dropout.
+    resume : str, optional
+        Checkpoint to continue from, including the optimizer and step.
+    loss_fn : callable, optional
+        Replaces the loss set in the config.
 
     Returns
     -------
-    Final validation metrics dict.
+    dict
+        Metrics from the last validation check.
     """
     optimizer = build_optimizer(model.parameters(), mcfg)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
@@ -220,24 +232,33 @@ def train_distributed(
     master_port: str = "29500",
 ) -> None:
     """
-    Launch distributed DDP training.
+    Train a model on several GPUs with DistributedDataParallel.
 
-    use_spawn=False (torchrun, default)
-    ────────────────────────────────────
-    torchrun sets LOCAL_RANK / WORLD_SIZE automatically.
-    Call this once per process — torchrun handles spawning.
+    With `use_spawn=False`, call this from a script launched with `torchrun`. With
+    `use_spawn=True`, it starts the processes itself, on one machine.
 
-        torchrun --nproc_per_node=4 train_script.py
-
-    use_spawn=True (mp.spawn, programmatic)
-    ────────────────────────────────────────
-    This function spawns world_size child processes itself.
-    Useful for single-machine experiments without torchrun.
-
-        train_distributed(model, mcfg, factory, use_spawn=True, world_size=4)
-
-    After train_distributed returns, call eval_test() normally —
-    it always runs on a single GPU and needs no distributed context.
+    Parameters
+    ----------
+    model : BaseModel
+        An untrained model.
+    mcfg : object
+        The merged config the model was built with.
+    factory : DataLoaderFactory
+        Each process builds its own loaders from it.
+    backend : str
+        PyTorch distributed backend.
+    seed : int
+        Process k uses `seed + k`.
+    resume : str, optional
+        Checkpoint to continue from.
+    use_spawn : bool
+        Start the processes from Python instead of `torchrun`.
+    world_size : int, optional
+        Number of processes with `use_spawn`. All visible GPUs by default.
+    master_addr : str
+        Address the processes connect to.
+    master_port : str
+        Port the processes connect to.
     """
     if use_spawn:
         if world_size is None:
@@ -282,21 +303,24 @@ def eval_test(
     device:   Optional[torch.device] = None,
 ) -> Dict[str, Tensor]:
     """
-    Run inference on the full test set on a single GPU.
+    Forecast the test split of every dataset in `test`, on one device.
 
-    Always called outside of any distributed context — either after
-    train() or after train_distributed() has returned and
-    destroy_process_group() has been called.
+    Call it after `train`, or after `train_distributed` has returned. It uses the weights the
+    model has in memory, not `best.pt`.
 
     Parameters
     ----------
-    model    Trained BaseModel (DDP wrapper is unwrapped automatically).
-    factory  DataLoaderFactory to obtain test loaders.
-    device   Defaults to CUDA:0 if available, else CPU.
+    model : BaseModel
+        A trained model.
+    factory : DataLoaderFactory
+        Provides the test loaders.
+    device : torch.device, optional
+        Uses the first GPU if there is one.
 
     Returns
     -------
-    {dataset_name: predictions_tensor}
+    dict
+        Forecasts by dataset, in the format of `BaseModel.predict`.
     """
     if dist.is_available() and dist.is_initialized():
         raise RuntimeError(
