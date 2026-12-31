@@ -3,7 +3,7 @@ import torch
 import torch.nn.functional as F
 from torch import Tensor
 
-from ..common._utils import mix_seed
+from ..common._utils import mix_seed, stats_dtype
 
 
 def _gather_block(
@@ -782,6 +782,9 @@ class ForkingSequences:
         dict with 'mean', 'stdev': each [B, S, C, X+1]
         """
         B, S, C, X1 = x_full.shape
+        dtype = x_full.dtype
+        x_full = x_full.to(stats_dtype(x_full))
+        mask_full = mask_full.to(x_full.dtype)
 
         if self.norm_window_size == -1:
             # Causal: cumulative stats from 0..t
@@ -815,4 +818,4 @@ class ForkingSequences:
         # statistic. count==0 means the normalization window held no real data,
         # so mean/stdev are the degenerate fallback (0, sqrt(eps)) rather than
         # anything measured — callers use it to drop those windows.
-        return {'mean': mean, 'stdev': stdev, 'count': raw_counts}
+        return {'mean': mean.to(dtype), 'stdev': stdev.to(dtype), 'count': raw_counts.to(dtype)}

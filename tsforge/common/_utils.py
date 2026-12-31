@@ -13,6 +13,17 @@ import torch.nn as nn
 logger = logging.getLogger(__name__)
 
 
+def stats_dtype(x: torch.Tensor) -> torch.dtype:
+    """
+    Precision for normalization statistics. E[x^2] - E[x]^2 subtracts two nearly equal numbers:
+    in float32 the standard deviation of a large, flat series (air pressure, a counter) is
+    mostly rounding error. Apple GPUs have no float64 and keep the input's precision.
+    """
+    if x.device.type == "mps":
+        return x.dtype
+    return torch.float64
+
+
 def mix_seed(*parts: int) -> int:
     """
     Combine integers into a well-scattered 63-bit seed (splitmix64 mixing).

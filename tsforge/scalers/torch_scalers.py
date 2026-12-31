@@ -1,6 +1,8 @@
 import torch
 import torch.nn as nn
 
+from ..common._utils import stats_dtype
+
 
 def _identity(x, stats, stride, norm_type, **kwargs):
     return x
@@ -99,6 +101,9 @@ class Scaler(nn.Module):
         returns dict with mean, stdev: (B, T, C, X+1) — all slices
         """
         B, T, C, X1 = x.shape
+        dtype = x.dtype
+        x = x.to(stats_dtype(x))
+        mask = mask.to(x.dtype)
 
         if self.norm_window_size == -1:
             counts  = torch.cumsum(mask, dim=1).clamp(min=1)
@@ -113,7 +118,7 @@ class Scaler(nn.Module):
             mean_sq = ((x_window ** 2) * mask_window).sum(dim=2) / counts
 
         stdev   = torch.sqrt((mean_sq - mean ** 2).clamp(min=0) + self.eps)
-        return {'mean': mean, 'stdev': stdev}
+        return {'mean': mean.to(dtype), 'stdev': stdev.to(dtype)}
 
     def forward(self, batch, norm_type):
         norm_stats = batch.get("norm_stats", None)
