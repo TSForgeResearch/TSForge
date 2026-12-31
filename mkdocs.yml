@@ -76,6 +76,7 @@ nav:
       - Components: guides/components.md
       - Data: guides/data.md
       - Forking-sequences: guides/forking-sequences.md
+      - Normalization and loss: guides/normalization-and-loss.md
       - Training: guides/training.md
       - Evaluation: guides/evaluation.md
       - Ensembling: guides/ensembling.md

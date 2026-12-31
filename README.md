@@ -9,7 +9,8 @@
 <p align="center">
   <img src="https://img.shields.io/badge/python-3.11-7f77d4.svg" alt="Python 3.11"/>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-7f77d4.svg" alt="MIT license"/></a>
-  <a href="https://openreview.net/forum?id=dXdycy7WCX"><img src="https://img.shields.io/badge/paper-TMLR%202026-7f77d4.svg" alt="Forking-Sequences, TMLR 2026"/></a>
+  <a href="https://openreview.net/forum?id=dXdycy7WCX"><img src="https://img.shields.io/badge/Forking--Sequences-TMLR%202026-7f77d4.svg" alt="Forking-Sequences, TMLR 2026"/></a>
+  <a href="https://arxiv.org/abs/2610.07324"><img src="https://img.shields.io/badge/Scale--Invariant%20Training-arXiv%202610.07324-7f77d4.svg" alt="Scale-Invariant Training, arXiv 2610.07324"/></a>
 </p>
 
 <p align="center">
@@ -32,6 +33,7 @@
 
 - **Modular architectures.** Swap the tokenizer, input layer, encoder, decoder and output layer from a YAML file.
 - **Forking-sequences.** Train on many forecast creation dates in one encoder pass, or switch to window sampling with one parameter.
+- **Scale-invariant training.** Compute the loss on scaled or original values, and see how much the scale of your data drives training.
 - **Forecast stability.** Measure how much forecasts change between runs with excess volatility and sFPC, and reduce it by ensembling overlapping forecasts.
 - **Multi-dataset training.** Mix datasets with different horizons, weights and lengths in a single run.
 - **Scale.** Multi-GPU training with DDP, and sharded datasets for data that does not fit in memory.
@@ -41,6 +43,21 @@
   <img src="figures/forking_sequences.gif" width="48%" alt="Forking-sequences shares one encoder pass across windows"/>
 </p>
 <p align="center"><sub>Window sampling (left) encodes every forecast window separately. Forking-sequences (right) shares one encoder pass across all of them.</sub></p>
+
+## Choices you can control
+
+Forecasting pipelines often fix these choices in code and leave them out of papers. In TSForge each one is a setting, so you can test what it does to your results.
+
+| Choice | Setting | Options |
+|---|---|---|
+| Where the loss is computed | `loss_space` | Scaled values (`norm`) or original units (`denorm`) |
+| How much history normalization uses | `norm_window_size` | The last N steps, or all history so far |
+| How series are weighted in the loss | `loss_reduction` | Equally, or by number of windows |
+| Forecast dates per series in training | `fcd_samples` | One (window sampling) or many (forking-sequences) |
+| How those dates are drawn | `fcd_sampler` | Per series, or shared across the batch |
+| How datasets are mixed | `batch_mixing_strategy` | Pooled by weight, or in turn by horizon |
+
+See [Normalization and loss](https://tsforgeresearch.github.io/TSForge/guides/normalization-and-loss/) for the first three and [Forking-sequences](https://tsforgeresearch.github.io/TSForge/guides/forking-sequences/) for the next two.
 
 ## Quick start
 
@@ -85,6 +102,14 @@ Each run saves its checkpoints and test forecasts to `outputs/<experiment_name>/
   journal = {Transactions on Machine Learning Research},
   year    = {2026},
   url     = {https://openreview.net/forum?id=dXdycy7WCX}
+}
+
+@article{stepka2026scaleinvariant,
+  title   = {Scale-Invariant Training for Time Series Foundation Models},
+  author  = {Stepka, Ignacy and Potosnak, Willa and Olivares, Kin G. and Dubrawski, Artur},
+  journal = {arXiv preprint arXiv:2610.07324},
+  year    = {2026},
+  url     = {https://arxiv.org/abs/2610.07324}
 }
 ```
 

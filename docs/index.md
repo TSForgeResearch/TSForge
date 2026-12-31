@@ -34,6 +34,10 @@ Most forecasting codebases benchmark whole models. TSForge benchmarks their comp
 
     Learn from many forecast dates in one encoder pass, or switch to window sampling with one parameter.
 
+- **[Control the scale of training](guides/normalization-and-loss.md)**
+
+    Choose where the loss is computed and how much history normalization uses.
+
 - **[Measure forecast stability](guides/evaluation.md#stability)**
 
     See how much forecasts change between runs, and how much of that change was wasted.
@@ -42,16 +46,14 @@ Most forecasting codebases benchmark whole models. TSForge benchmarks their comp
 
     Reduce volatility without retraining, including for pretrained models.
 
-- **[Mix datasets](guides/data.md)**
+- **[Mix and scale up datasets](guides/data.md)**
 
-    Train on datasets with different horizons, weights and lengths in one run.
-
-- **[Scale up](guides/training.md#multiple-gpus)**
-
-    Use multiple GPUs, and shard data that does not fit in memory.
+    Train on datasets with different horizons and lengths in one run, and shard data that does not fit in memory.
 
 </div>
 
 ## Research
 
 **Forking-Sequences: Statistically and Computationally Efficient Multi-Horizon Forecasting with Reduced Volatility.** Willa Potosnak, Malcolm Wolff, Mengfei Cao, Ruijun Ma, Tatiana Konstantinova, Dmitry Efimov, Michael W. Mahoney, Boris Oreshkin, Kin G. Olivares. *Transactions on Machine Learning Research*, 2026. [Read the paper](https://openreview.net/forum?id=dXdycy7WCX)
+
+**Scale-Invariant Training for Time Series Foundation Models.** Ignacy Stepka, Willa Potosnak, Kin G. Olivares, Artur Dubrawski. *arXiv*, 2026. [Read the paper](https://arxiv.org/abs/2610.07324)

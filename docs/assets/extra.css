@@ -18,9 +18,11 @@
 .md-typeset h1 { font-weight: 800; color: var(--md-default-fg-color); }
 .md-typeset h2 { font-weight: 700; }
 
-.hero { display: grid; grid-template-columns: 1.5fr 1fr; gap: 2rem; align-items: center; margin: 1.5rem 0 2.5rem; }
+.md-typeset th code { white-space: nowrap; }
+
+.hero { display: grid; grid-template-columns: 1fr 9rem; gap: 3rem; align-items: center; margin: 1.5rem 0 2.5rem; }
 .md-typeset .hero h1 { font-size: 2.3rem; line-height: 1.15; margin: 0 0 1rem; }
-.md-typeset .hero h1 em { font-style: normal; color: var(--md-typeset-a-color); }
+.md-typeset .hero h1 em { white-space: nowrap; font-style: normal; color: var(--md-typeset-a-color); }
 .md-typeset .hero img { border-radius: 12px; }
 .md-typeset .md-button { color: var(--md-typeset-a-color); border-color: currentColor; border-radius: 6px; margin: 0 .4rem .4rem 0; }
 .md-typeset .md-button--primary, .md-typeset .md-button--primary:hover { background: #5b50c0; border-color: #5b50c0; color: #fff; }
@@ -30,5 +32,6 @@
 @media (max-width: 44em) {
   .hero, .pair { grid-template-columns: 1fr; }
   .md-typeset .hero h1 { font-size: 1.7rem; }
-  .hero img { max-width: 60%; }
+  .md-typeset .hero h1 em { white-space: normal; }
+  .hero img { max-width: 7rem; }
 }

@@ -28,7 +28,7 @@ results = eval_test(model, factory)
 | `quantile` | The levels in `base.quantiles` |
 | `mae`, `mse`, `huber` | A single value |
 
-Padded and missing values are left out of every loss. By default each series counts equally; `base.loss_reduction=flat` weights series by how many windows they have instead.
+Padded and missing values are left out of every loss. [Normalization and loss](normalization-and-loss.md) covers where the loss is computed and how series are weighted.
 
 ## Validation
 
