@@ -13,7 +13,7 @@ from torch.utils.data import DataLoader
 import torch.distributed as dist
 from tqdm import tqdm
 
-from ._utils import CheckpointManager, EarlyStopper, build_optimizer, mix_seed
+from ._utils import CheckpointManager, EarlyStopper, build_optimizer, default_norm_window, mix_seed
 from ..dataloaders._forking_sequences import ForkingSequences
 from ..metrics.torch_losses import get_loss
 from ..scalers.torch_scalers import Scaler
@@ -152,8 +152,7 @@ class BaseModel(nn.Module):
         # distinguishes them.
         norm_window_size = getattr(config, "norm_window_size", None)
         if norm_window_size is None:
-            ctx = getattr(config, "context_len", -1)
-            norm_window_size = ctx if (self.WINDOWED_CONTEXT and ctx != -1) else -1
+            norm_window_size = default_norm_window(getattr(config, "context_len", -1), self.WINDOWED_CONTEXT)
         self.norm_window_size = norm_window_size
 
         self.fcd_samples = config.fcd_samples
@@ -419,7 +418,7 @@ class BaseModel(nn.Module):
             # e.g. yearly val_size=6).
             fs = self._fork_sequences_val
             L = fs.context_len if fs.context_len != -1 else fs.patch_len
-            n_avail = (raw_batch["x_enc"].shape[1] - L - horizon) // fs.stride + 1
+            n_avail = (raw_batch["x_enc"].shape[1] - raw_batch.get("norm_lead", 0) - L - horizon) // fs.stride + 1
             return fs(
                 raw_batch, horizon,
                 fcd_samples=min(self.fcd_samples_val, n_avail), step=val_idx,

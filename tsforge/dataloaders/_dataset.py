@@ -96,6 +96,7 @@ class FullSeriesDataset(Dataset):
         self.T = T
         self.name = name
         self.is_multivariate = is_multivariate
+        self.norm_lead = 0       # leading rows read only by the normalization statistics (eval)
 
     def __len__(self):
         return 1
@@ -116,6 +117,7 @@ class FullSeriesDataset(Dataset):
             dataset_name    = self.name,
             channel_ids     = self.channel_ids,
             is_multivariate = self.is_multivariate,
+            norm_lead       = self.norm_lead,
         )
         if self.metadata is not None and self.metadata.data.shape[-1] > 0:
             out["x_stat"] = self.metadata.data
@@ -199,6 +201,7 @@ class PerSeriesDataset(Dataset):
             dataset_name    = self.name,
             channel_ids     = [s["channel_id"]],
             is_multivariate = False,
+            norm_lead       = s.get("norm_lead", 0),
         )
         if s["stat"].shape[-1] > 0:
             out["x_stat"] = torch.from_numpy(s["stat"]).unsqueeze(0)   # [1, n_stat]

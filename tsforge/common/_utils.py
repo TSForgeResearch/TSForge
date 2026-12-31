@@ -33,6 +33,14 @@ def mix_seed(*parts: int) -> int:
     return h & ((1 << 63) - 1)
 
 
+def default_norm_window(context_len: int, windowed: bool) -> int:
+    """norm_window_size when the config leaves it unset: the context for models that read a
+    fixed window, -1 (cumulative) for the others. Shared by the model and the data loader."""
+    if windowed and context_len != -1:
+        return context_len
+    return -1
+
+
 def set_determinism(seed: int, strict: bool = True) -> None:
     """
     Pin the RNG streams before the model is constructed.

@@ -1,6 +1,6 @@
 from collections import defaultdict
 from functools import partial
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 import numpy as np
 import pandas as pd
@@ -8,6 +8,7 @@ import torch
 import torch.nn.functional as F
 from torch.utils.data import ConcatDataset, DataLoader, Dataset
 
+from ..common._utils import default_norm_window
 from ._utils import (
     _to_cfg,
     _load_df,
@@ -25,6 +26,26 @@ from ._dataset import (
     LazyDatasetCache,
 )
 from ._samplers import HorizonBatchSampler
+
+
+def history_rows(mcfg, horizon: int) -> Optional[int]:
+    """
+    Rows an eval item keeps before its split: context_len for the model plus norm_window_size
+    before that, so every context step is normalized over its whole trailing window, as in
+    training. None = all prior history (full context, or cumulative statistics).
+    """
+    ctx = getattr(mcfg, "context_len", -1)
+    window = getattr(mcfg, "norm_window_size", None)
+    if window is None:
+        window = default_norm_window(ctx, getattr(mcfg, "model_type", "transformer") == "transformer")
+    if getattr(mcfg, "scaler_type", None) == "none":
+        window = 0
+    if ctx == -1 or window == -1:
+        return None
+    # The first scored window has only its last target inside the split, and the batch is
+    # rounded up to the patch grid, so windows start up to this many rows earlier.
+    earlier = horizon - 1 + getattr(mcfg, "stride", 1) - 1
+    return ctx + int(window) + earlier
 
 
 class DataLoaderFactory:
@@ -55,6 +76,36 @@ class DataLoaderFactory:
             entry.stat_exog_cols
         )
 
+    def _eval_dataset(self, prior_df, eval_df, entry, is_multivariate):
+        """
+        Eval items: the last context_len rows of `prior_df` plus the split rows, preceded by
+        the earlier rows the normalization statistics read (`history_rows`). Each item says
+        how many of those it has (`norm_lead`); a short series has fewer or none.
+        """
+        ctx = getattr(self.mcfg, "context_len", -1)
+        prior_df = prior_df.sort_values(["unique_id", "ds"])
+        horizon = int(getattr(self.mcfg, "horizon_override", None) or entry.horizon)
+        n_rows = history_rows(self.mcfg, horizon)
+        if n_rows is not None:
+            prior_df = prior_df.groupby("unique_id").tail(n_rows)
+        prior_df = prior_df.copy()
+        rows_from_end = prior_df.groupby("unique_id").cumcount(ascending=False)
+        in_context = (rows_from_end < ctx) | (ctx == -1)
+        prior_df["loss_mask"] = 0.0
+        df = (
+            pd.concat([prior_df, eval_df])
+            .sort_values(["unique_id", "ds"])
+            .reset_index(drop=True)
+        )
+        ds = self._dataset_from_df(df, entry, is_multivariate)
+        if is_multivariate:                                     # channels share one time axis
+            ds.norm_lead = prior_df["ds"].nunique() - prior_df["ds"][in_context].nunique()
+        else:
+            lead = (~in_context).groupby(prior_df["unique_id"]).sum()
+            for s in ds.series:
+                s["norm_lead"] = int(lead.get(s["channel_id"], 0))
+        return ds
+
     def _dataset_from_df(self, df, entry, is_multivariate):
         """Build the eval Dataset for `df`, branching on multivariate vs per-series."""
         if is_multivariate:
@@ -82,7 +133,9 @@ class DataLoaderFactory:
         stride = getattr(self.mcfg, "stride", 1)
         horizon_override = getattr(self.mcfg, "horizon_override", None)
 
-        lengths = [s["x_enc"].shape[0] for s in batch]
+        # Rows of each item without the lead that only the normalization statistics read
+        # (eval items only, see _eval_dataset): the windows are laid out over these.
+        lengths = [s["x_enc"].shape[0] - s.get("norm_lead", 0) for s in batch]
         horizon = int(horizon_override) if horizon_override else max(int(s["horizon"]) for s in batch)
         if for_training:
             # fcd_samples=-1 means "use every window" (_all_fcds_fixed_context,
@@ -113,6 +166,8 @@ class DataLoaderFactory:
         if remainder != 0:
             T_max = T_max + (stride - remainder)
 
+        norm_lead = max(0, max(s["x_enc"].shape[0] for s in batch) - T_max)
+
         B            = len(batch)
         channel_mask = torch.zeros(B, C_max, dtype=torch.float32)
         hist_mask    = torch.zeros(B, max(Vh_max, 1), dtype=torch.float32)
@@ -127,15 +182,15 @@ class DataLoaderFactory:
             Vh_i = s["x_enc"].shape[-1] - 1
 
             x = F.pad(s["x_enc"], (0, Vh_max - Vh_i, 0, C_max - C_i))
-            x = _pad_left(x, T_max)
+            x = _pad_left(x, norm_lead + T_max)
             out_x_enc.append(x)
 
             m = F.pad(s["available_mask"], (0, C_max - C_i))
-            m = _pad_left(m, T_max)
+            m = _pad_left(m, norm_lead + T_max)
             out_mask.append(m)
 
             lm = F.pad(s["loss_mask"], (0, C_max - C_i))
-            lm = _pad_left(lm, T_max)
+            lm = _pad_left(lm, norm_lead + T_max)
             out_loss_mask.append(lm)
 
             channel_mask[i, :C_i] = 1.0
@@ -158,6 +213,7 @@ class DataLoaderFactory:
             dataset_name    = [s.get("dataset_name", "unknown") for s in batch],
             channel_ids     = [s.get("channel_ids",  [])        for s in batch],
             is_multivariate = batch[0].get("is_multivariate", False),
+            norm_lead       = norm_lead,
         )
         for key in ("series_len", "horizon"):
             if key in batch[0]:
@@ -265,19 +321,7 @@ class DataLoaderFactory:
         eval_df = _extend_with_next_split(val_df, test_df, entry.horizon)
         eval_df["loss_mask"] = eval_df["available_mask"]
 
-        if ctx == -1:
-            prior_df = train_df.copy()
-        else:
-            prior_df = train_df.groupby("unique_id", sort=False).tail(ctx).copy()
-        prior_df["loss_mask"] = 0.0
-
-        eval_df = (
-            pd.concat([prior_df, eval_df])
-            .sort_values(["unique_id", "ds"])
-            .reset_index(drop=True)
-        )
-
-        return self._dataset_from_df(eval_df, entry, is_multivariate)
+        return self._eval_dataset(train_df, eval_df, entry, is_multivariate)
 
     def _build_test_dataset(self, entry) -> Dataset:
         entry = _to_cfg(entry)
@@ -304,26 +348,7 @@ class DataLoaderFactory:
         eval_df = test_df.copy()
         eval_df["loss_mask"] = eval_df["available_mask"]
 
-        prior_df = (
-            pd.concat([train_df, val_df])
-            .sort_values(["unique_id", "ds"])
-            .reset_index(drop=True)
-        )
-
-        if ctx == -1:
-            prior_df = prior_df.copy()
-        else:
-            prior_df = prior_df.groupby("unique_id", sort=False).tail(ctx).copy()
-
-        prior_df["loss_mask"] = 0.0
-
-        eval_df = (
-            pd.concat([prior_df, eval_df])
-            .sort_values(["unique_id", "ds"])
-            .reset_index(drop=True)
-        )
-
-        return self._dataset_from_df(eval_df, entry, is_multivariate)
+        return self._eval_dataset(pd.concat([train_df, val_df]), eval_df, entry, is_multivariate)
 
 
     def _make_train_batch_sampler(self, rank=0, world_size=1):

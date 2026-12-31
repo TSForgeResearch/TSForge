@@ -69,6 +69,14 @@ def _pad_right(src: Tensor, n_pad: int) -> Tensor:
     )
 
 
+def _drop_lead(batch: Dict, lead: int) -> Dict:
+    """The batch without its first `lead` rows (read only by the normalization statistics)."""
+    out = dict(batch)
+    for key in ("x_enc", "available_mask", "loss_mask"):
+        out[key] = batch[key][:, lead:]
+    return out
+
+
 #: Minimum real observations required in a window's normalization context for
 #: its statistics to be usable. Below 2 the variance is not estimable: with
 #: exactly one observation mean==x and mean_sq==x**2, so the variance is 0 and
@@ -127,6 +135,8 @@ class ForkingSequences:
     ------------------------------------
     x_enc : [B, S, C, 1+Vh]
     available_mask : [B, S, C]  0=pad/missing, 1=real
+    norm_lead : int, optional   the first norm_lead rows only enter the normalization
+                                statistics; every window starts after them
 
     Outputs
     -------
@@ -600,6 +610,12 @@ class ForkingSequences:
         if step is not None:
             self._step = int(step)
 
+        # The statistics read every row of the batch; the windows start after the lead.
+        x_stats, avail_stats = batch["x_enc"], batch["available_mask"]
+        lead = int(batch.get("norm_lead", 0))
+        if lead:
+            batch = _drop_lead(batch, lead)
+
         enc_block, mask_block, loss_mask_block, window_size, valid_fcds, window_start = self._strategy(
             batch=batch,
             horizon=horizon,
@@ -614,13 +630,11 @@ class ForkingSequences:
         enc_size = enc_block.shape[1] - horizon
 
         # ── Normalization stats ──
-        # Computed over the FULL series before any windowing — the blocked
+        # Computed over the FULL series (lead included) before any windowing — the blocked
         # strategy folds blocks into the batch dim, but stats must still be
         # cumulative over all real history the way training computes them,
         # not restart at each block boundary.
-        x_full = batch["x_enc"]
-        avail_full = batch["available_mask"]
-        B, S = x_full.shape[:2]
+        B, S = batch["x_enc"].shape[:2]
 
         # 1 for every non-blocked strategy; B*n_blocks rows otherwise
         n_blocks = enc_block.shape[0] // B
@@ -628,7 +642,7 @@ class ForkingSequences:
         if window_start is not None:
             ws = window_start.reshape(B, n_blocks)          # [B, n_blocks]
         else:
-            ws = torch.zeros(B, n_blocks, dtype=torch.long, device=x_full.device)
+            ws = torch.zeros(B, n_blocks, dtype=torch.long, device=x_stats.device)
 
         # The blocked strategy right-pads its trailing block; mirror that here
         # so the stats source spans the same range. Padded rows carry
@@ -636,11 +650,12 @@ class ForkingSequences:
         # counts untouched and real positions are unaffected.
         need = int(ws.max().item()) + enc_size
         if need > S:
-            x_full = _pad_right(x_full, need - S)
-            avail_full = _pad_right(avail_full, need - S)
+            x_stats = _pad_right(x_stats, need - S)
+            avail_stats = _pad_right(avail_stats, need - S)
 
-        mask_full = avail_full.unsqueeze(-1).expand_as(x_full)
-        stats = self._compute_norm_stats(x_full, mask_full)
+        mask_full = avail_stats.unsqueeze(-1).expand_as(x_stats)
+        stats = self._compute_norm_stats(x_stats, mask_full)
+        stats = {k: v[:, lead:] for k, v in stats.items()}
         mean, stdev = stats['mean'], stats['stdev']
 
         def _gather_one(src: Tensor, offsets: Tensor, n_out: int):
@@ -659,11 +674,11 @@ class ForkingSequences:
                     _gather_one(stdev, offsets, n_out))
 
         # Per-timestep stats for norm
-        ts_offsets = torch.arange(enc_size, device=x_full.device)
+        ts_offsets = torch.arange(enc_size, device=x_stats.device)
         ts_mean, ts_stdev = _gather_stats(ts_offsets, enc_size)
 
         # Per-FCD stats for denorm/norm_targets
-        fcd_offsets = torch.arange(valid_fcds, device=x_full.device) * self.stride + eff_L - 1
+        fcd_offsets = torch.arange(valid_fcds, device=x_stats.device) * self.stride + eff_L - 1
         fcd_mean, fcd_stdev = _gather_stats(fcd_offsets, valid_fcds)
 
         # A window whose normalization context contains no real observations
@@ -690,7 +705,7 @@ class ForkingSequences:
             # explicitly so they contribute neither loss nor forecasts.
             n_fcds = (S - self.context_len - horizon) // self.stride + 1
             fcd_ids = torch.arange(
-                n_blocks * valid_fcds, device=x_full.device
+                n_blocks * valid_fcds, device=x_stats.device
             ).reshape(1, n_blocks, valid_fcds)
             fcd_ok = (fcd_ids < n_fcds).expand(B, n_blocks, valid_fcds)
             fcd_ok = fcd_ok.reshape(B * n_blocks, valid_fcds)
