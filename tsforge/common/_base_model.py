@@ -673,11 +673,12 @@ class BaseModel(nn.Module):
                 dist.all_reduce(t, op=dist.ReduceOp.SUM)
                 train_loss = (t / self._world_size).item()
 
-            self.ckpt_manager.step(
-                self.global_step, self,
-                optimizer = self.optimizer.state_dict(),
-                loss      = train_loss,
-            )
+            if self._rank == 0:
+                self.ckpt_manager.step(
+                    self.global_step, self,
+                    optimizer = self.optimizer.state_dict(),
+                    loss      = train_loss,
+                )
 
             if self.global_step % self.mcfg.val_check_interval == 0:
                 val_metrics = self.validate()
@@ -723,6 +724,8 @@ class BaseModel(nn.Module):
 
     def save_state(self, path: str | Path):
         self._assert_training_ready()
+        if self._rank != 0:          # every process holds the same weights: only one writes
+            return
         torch.save({
             "global_step":   self.global_step,
             "model":         self.state_dict(),

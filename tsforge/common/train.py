@@ -121,14 +121,17 @@ def _distributed_worker(
                 and wait. This keeps metrics exact (no padding/all-reduce) and
                 val DataLoaders are never constructed on non-zero ranks.
 
-    Checkpoint: Rank 0 only saves the final checkpoint.
+    Checkpoint: Rank 0 only writes checkpoints; the others wait for the final one.
     """
     os.environ["MASTER_ADDR"] = master_addr
     os.environ["MASTER_PORT"] = master_port
 
     dist.init_process_group(backend=backend, rank=rank, world_size=world_size)
-    torch.cuda.set_device(rank)
-    device = torch.device(f"cuda:{rank}")
+    if torch.cuda.is_available():
+        torch.cuda.set_device(rank)
+        device = torch.device(f"cuda:{rank}")
+    else:
+        device = torch.device("cpu")
     logger.info("Rank %d/%d initialised on %s", rank, world_size, device)
 
     # ── Per-rank train DataLoader ─────────────────────────────────────────────
@@ -146,7 +149,8 @@ def _distributed_worker(
 
     # ── DDP wrap ─────────────────────────────────────────────────────────────
     model = model.to(device)
-    ddp_model   = DDP(model, device_ids=[rank], find_unused_parameters=False)
+    ddp_model   = DDP(model, device_ids=[rank] if device.type == "cuda" else None,
+                      find_unused_parameters=False)
     inner_model = ddp_model.module
 
     optimizer = build_optimizer(ddp_model.parameters(), mcfg)
@@ -184,6 +188,7 @@ def _distributed_worker(
         inner_model.save_state(save_path)
         logger.info("Training complete. Saved → %s", save_path)
 
+    dist.barrier()       # no process returns before final.pt is complete
     dist.destroy_process_group()
 
 
@@ -278,6 +283,9 @@ def train_distributed(
             nprocs=world_size,
             join=True,
         )
+        # The processes trained their own copies: bring the final weights back to this one.
+        model.load_weights(Path(mcfg.checkpoint_dir) / "final.pt", model)
+        model.setup_inference(mcfg)      # ready for eval_test, as after train()
     else:
         rank       = int(os.environ.get("LOCAL_RANK", 0))
         world_size = int(os.environ.get("WORLD_SIZE", 1))

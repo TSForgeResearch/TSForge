@@ -233,6 +233,14 @@ class LazyDatasetCache:
         self.max_cached = max_cached
         self._lock = threading.Lock()
 
+    def __getstate__(self):
+        # A lock cannot be pickled, which starting processes with `spawn` needs. The new
+        # process gets an empty cache and loads the datasets it uses itself.
+        return {"max_cached": self.max_cached}
+
+    def __setstate__(self, state):
+        self.__init__(**state)
+
     def get(self, entry, mcfg) -> FullSeriesDataset:
         key = entry.name
         with self._lock:
