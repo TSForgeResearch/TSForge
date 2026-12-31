@@ -1,0 +1,85 @@
+site_name: TSForge
+site_description: Forge time-series forecasting architectures through controlled, component-level studies.
+site_url: https://tsforgeresearch.github.io/TSForge/
+repo_url: https://github.com/TSForgeResearch/TSForge
+repo_name: TSForgeResearch/TSForge
+edit_uri: ""
+
+theme:
+  name: material
+  logo: assets/logo.png
+  favicon: assets/icon.png
+  font:
+    text: Lato
+    code: JetBrains Mono
+  palette:
+    - scheme: default
+      primary: custom
+      accent: custom
+      toggle: {icon: material/weather-night, name: Dark mode}
+    - scheme: slate
+      primary: custom
+      accent: custom
+      toggle: {icon: material/weather-sunny, name: Light mode}
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - content.code.copy
+    - search.highlight
+
+extra_css: [assets/extra.css]
+extra_javascript:
+  - assets/mathjax.js
+  - https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js
+
+exclude_docs: |
+  requirements.txt
+
+plugins:
+  - search
+  - mkdocs-jupyter:
+      execute: true
+      allow_errors: false
+      include_source: true
+      ignore_h1_titles: true
+  - mkdocstrings:
+      handlers:
+        python:
+          paths: [.]
+          options:
+            docstring_style: numpy
+            show_root_heading: true
+            show_root_full_path: false
+            show_source: false
+            heading_level: 3
+            members: false
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - pymdownx.highlight
+  - pymdownx.superfences
+  - pymdownx.arithmatex: {generic: true}
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
+  - toc: {permalink: true}
+
+nav:
+  - Home: index.md
+  - Getting started: getting-started.md
+  - Guides:
+      - Components: guides/components.md
+      - Data: guides/data.md
+      - Forking-sequences: guides/forking-sequences.md
+      - Training: guides/training.md
+      - Evaluation: guides/evaluation.md
+      - Ensembling: guides/ensembling.md
+  - Tutorials:
+      - Forecast volatility: tutorials/forecast_volatility.ipynb
+      - Forecast ensembling: tutorials/forecast_ensembling.ipynb
+  - API reference: api.md

@@ -1,0 +1,57 @@
+---
+title: TSForge
+hide: [navigation, toc]
+---
+
+<div class="hero" markdown>
+<div markdown>
+
+# Time-series forecasting, studied <em>one component at a time</em>
+
+Most forecasting codebases benchmark whole models. TSForge benchmarks their components: vary one stage of the pipeline, hold the rest fixed, and trace each result back to its cause.
+
+[Get started](getting-started.md){ .md-button .md-button--primary }
+[Tutorials](tutorials/forecast_volatility.ipynb){ .md-button }
+
+</div>
+<div markdown>
+![TSForge](figures/TSForge_logo.png)
+</div>
+</div>
+
+![TSForge pipeline: data, architecture and training stages, each with swappable components](figures/TSForge_motivation_light.png#only-light)
+![TSForge pipeline: data, architecture and training stages, each with swappable components](figures/TSForge_motivation_dark.png#only-dark)
+
+## What you can do
+
+<div class="grid cards" markdown>
+
+- **[Swap components](guides/components.md)**
+
+    Choose the tokenizer, input layer, encoder and output layer from a YAML file.
+
+- **[Train with forking-sequences](guides/forking-sequences.md)**
+
+    Learn from many forecast dates in one encoder pass, or switch to window sampling with one parameter.
+
+- **[Measure forecast stability](guides/evaluation.md#stability)**
+
+    See how much forecasts change between runs, and how much of that change was wasted.
+
+- **[Ensemble overlapping forecasts](guides/ensembling.md)**
+
+    Reduce volatility without retraining, including for pretrained models.
+
+- **[Mix datasets](guides/data.md)**
+
+    Train on datasets with different horizons, weights and lengths in one run.
+
+- **[Scale up](guides/training.md#multiple-gpus)**
+
+    Use multiple GPUs, and shard data that does not fit in memory.
+
+</div>
+
+## Research
+
+**Forking-Sequences: Statistically and Computationally Efficient Multi-Horizon Forecasting with Reduced Volatility.** Willa Potosnak, Malcolm Wolff, Mengfei Cao, Ruijun Ma, Tatiana Konstantinova, Dmitry Efimov, Michael W. Mahoney, Boris Oreshkin, Kin G. Olivares. *Transactions on Machine Learning Research*, 2026. [Read the paper](https://openreview.net/forum?id=dXdycy7WCX)
