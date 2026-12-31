@@ -54,11 +54,16 @@ class _BaseLoss(nn.Module):
         B, T, H, C = y.shape
         y = y.reshape(B * T, H, C)
         preds = preds.reshape(B * T, H, C, -1)
+        # point losses compare preds and targets elementwise: drop the trailing
+        # output dim, which would otherwise broadcast against [B * T, H, C]
+        is_point = getattr(self.loss_fn, "quantiles", True) is None
         mask = batch["outsample_mask"].reshape(B * T, H, C).float()
         # masked positions can hold NaN (e.g. the ensembler keeps a masked forecast
         # NaN). Zero them before the loss: torch.where also zeroes their gradient,
         # while multiplying by the mask afterwards would give NaN * 0 = NaN.
         preds = torch.where(mask.bool().unsqueeze(-1), preds, torch.zeros_like(preds))
+        if is_point:
+            preds = preds.squeeze(-1)
 
         if self.reduction == "flat":
             return self.loss_fn(preds=preds, targets=y, mask=mask)
@@ -278,7 +283,9 @@ class BaseModel(nn.Module):
         )
 
         loss_fn = get_loss(config.loss)
-        if hasattr(config, "quantiles") and config.quantiles:
+        # point losses (mae, mse, huber) take no quantiles and keep a single output,
+        # even though the base config always lists quantile levels
+        if loss_fn.quantiles is not None and getattr(config, "quantiles", None):
             loss_fn.quantiles = list(config.quantiles)
             loss_fn.outputsize_multiplier = len(config.quantiles)
 

@@ -28,7 +28,7 @@ class Model(nn.Module):
         batch_size, n_channels, seq_len = x_enc.shape
 
         x_enc = self.tokenizer(x=x_enc)
-        x_enc = self.input_layer(x=x_enc) 
+        x_enc = self.input_layer(x=x_enc.unsqueeze(-1))  # one value per step: [B, C, seq_len, 1] -> [B, C, seq_len, hidden_size]
 
         x = x_enc.reshape(batch_size * n_channels, seq_len, self.hidden_size)
 

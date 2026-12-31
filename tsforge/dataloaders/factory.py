@@ -446,7 +446,7 @@ class DataLoaderFactory:
         elif strategy == "random_datasets":
             k       = getattr(self.mcfg, "val_max_datasets", len(self.dcfg.validation))
             indices = rng.choice(len(self.dcfg.validation), size=min(k, len(self.dcfg.validation)), replace=False)
-            entries = [self.dcfg.validation[i] for i in indices]
+            entries = [self.dcfg.validation[int(i)] for i in indices]
             return {"val": self._make_eval_dataloader(entries, "val")}
 
         elif strategy == "stratified":

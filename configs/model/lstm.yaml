@@ -6,6 +6,10 @@ encoder: lstm
 decoder: none
 output_layer: linear_proj
 
+# Input layer
+pe_type: 'sincos'
+learn_pe: False
+
 # lstm encoder
 hidden_size: 256
 n_layers: 4
