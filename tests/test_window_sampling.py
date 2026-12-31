@@ -1,8 +1,11 @@
 """Window sampling: windows are drawn in proportion to their number of real prediction values."""
 from types import SimpleNamespace
 
+import numpy as np
+import pandas as pd
 import pytest
 import torch
+from omegaconf import OmegaConf
 
 from tsforge.dataloaders._forking_sequences import MIN_NORM_OBS, ForkingSequences
 from tsforge.dataloaders.factory import DataLoaderFactory, _training_pad_floor
@@ -129,3 +132,37 @@ def test_block_longer_than_the_series_covers_all_its_dates(n_reals):
         for b in range(2):
             scored = int((out["outsample_mask"][b].sum(dim=(1, 2)) > 0).sum())
             assert scored == n_reals[b] - MIN_NORM_OBS
+
+
+# ── validation ──────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("lengths", [[10, 7], [10, 7, 60]])
+def test_validation_scores_every_target_of_short_series(tmp_path, lengths):
+    """`lengths` = history rows before the val split. The masked rows after it must not push the
+    val rows of a short series into the context, whether or not a long series pads the batch."""
+    frames = []
+    for i, n in enumerate(lengths):
+        rows = n + H + 2 * H - 1                               # history, val, test
+        frames.append(pd.DataFrame({"unique_id": f"s{i}", "ds": pd.date_range("2020-01-01", periods=rows),
+                                    "y": 100.0 * i + np.arange(rows)}))
+    path = tmp_path / "short.csv"
+    pd.concat(frames).to_csv(path, index=False)
+    entry = dict(path=str(path), name="short", horizon=H, context_len=CTX, val_size=H, test_size=2 * H - 1,
+                 weight=1.0, hist_exog_cols=[], futr_exog_cols=[], stat_exog_cols=[], multivariate=False)
+    mcfg = SimpleNamespace(
+        context_len=CTX, context_len_override=CTX, norm_window_size=CTX, scaler_type="standard",
+        model_type="transformer", batch_size=8, valid_batch_size=8, batch_mixing_strategy="concat", drop_last=False,
+        seed=0, weighted_batches=False, num_workers=0, fcd_samples=1, fcd_samples_eval=-1, patch_len=1, stride=1,
+        horizon_override=None, lazy_loading=False, max_cached_datasets=2, output_patch_len=None,
+        val_strategy="exhaustive")
+    loaders = DataLoaderFactory(mcfg, OmegaConf.create(dict(train=[entry], validation=[entry], test=[entry])))
+    for split in ("val", "test"):
+        raw = next(iter(loaders._make_eval_dataloader([entry], split)))
+        out = ForkingSequences(context_len=CTX, fcd_samples=-1, norm_window_size=CTX)(raw, H, fcd_samples=-1)
+        for i, n in enumerate(lengths):
+            mask = out["outsample_mask"][i, ..., 0] > 0
+            scored = set((out["outsample_y"][i, ..., 0][mask] - 100.0 * i).round().int().tolist())
+            first = n if split == "val" else n + H
+            size = H if split == "val" else 2 * H - 1
+            assert scored == set(range(first, first + size)), (split, i)
+            assert int(mask[:, 0].sum()) >= H                          # a forecast date per step
