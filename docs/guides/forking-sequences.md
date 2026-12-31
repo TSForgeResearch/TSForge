@@ -37,7 +37,7 @@ The [Forking-sequences](../tutorials/forking_sequences.ipynb) tutorial runs this
 
 ## Choosing dates
 
-- **`heterogeneous`** draws a different start for each series, and only where the series has real data.
+- **`heterogeneous`** draws a different start for each series. A start is more likely when more of the values to predict are real, and is never drawn when none are, unless the series has no other start. Short histories are padded.
 - **`homogeneous`** uses the same start for every series in the batch, and does not check for padding or gaps.
 
 ## References

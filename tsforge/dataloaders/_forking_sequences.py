@@ -1,5 +1,6 @@
 from typing import Dict, Tuple, Optional
 import torch
+import torch.nn.functional as F
 from torch import Tensor
 
 from ..common._utils import mix_seed
@@ -107,6 +108,11 @@ def n_valid_fcds(T: int, context_len: int, horizon: int, stride: int) -> int:
     return (T - window_size) // stride + 1
 
 
+def _real_steps_before(mask: Tensor) -> Tensor:
+    """[B, S, C] -> [B, S+1, C] prefix counts: out[:, k] = number of real steps in [0, k)."""
+    return F.pad(mask.long().cumsum(dim=1), (0, 0, 1, 0))
+
+
 class ForkingSequences:
     """
     Turns a batch of series into model inputs and targets for one or many forecast dates.
@@ -122,7 +128,8 @@ class ForkingSequences:
     stride : int
         Time steps between consecutive forecast dates.
     fcd_sampler : str
-        "heterogeneous" draws a start for each series, only where it has data.
+        "heterogeneous" draws a start for each series, more often where more of the values
+        to predict are real.
         "homogeneous" uses one start for the whole batch.
     norm_window_size : int
         How many past steps the normalization statistics use. -1 uses all history so far.
@@ -238,8 +245,9 @@ class ForkingSequences:
         channel_mask: Tensor,
         fcd_samples:    int,
         horizon:        int,
+        loss_mask:      Optional[Tensor] = None,
     ) -> Tuple[Tensor, int]:
-        
+        """One start for the whole batch, where every series has data. `loss_mask` is ignored."""
         B, S, _ = available_mask.shape
         H = horizon
         L = self.context_len if self.context_len != -1 else self.patch_len
@@ -287,29 +295,27 @@ class ForkingSequences:
         channel_mask: Tensor,
         fcd_samples: int,
         horizon: int,
+        loss_mask: Optional[Tensor] = None,
     ) -> Tuple[Tensor, int]:
         """
-        Sample one window_start per series, proportional to availability.
+        Sample one window_start per series, with probability proportional to the number of
+        real prediction values.
 
-        Constraints on window_start[b]
-        --------------------------------
-        Valid positions are those where available_mask == 1 after collapsing
-        channels with min. A timestep is valid only if ALL [non-padded] channels 
-        have  real data there.
+        A start's weight counts the real targets of its forecast date (`loss_mask` == 1; the
+        block's last date when fcd_samples > 1). Channels whose context holds fewer than
+        MIN_NORM_OBS real values count 0, since the loss drops them. A window with nothing to
+        predict therefore has probability 0, and a context may start on padding.
 
-        window_start + block_len - 1 <= S - 1
-        block_len already includes horizon, so no further subtraction needed.
+        A series without any such start (e.g. shorter than a block of many dates) takes one of
+        the last `stride` starts: the block then ends where the series does and covers all of
+        its dates, at a random patch phase when stride > 1.
 
-        The train dataset is extended by H-1 masked rows from the val set, so
-        windows whose horizons land in those rows are geometrically valid but
-        contribute zero loss (available_mask=0 → outsample_mask=0).
-
-        T >= L+H is enforced by the dataset so at least one valid position
-        always exists per series.
+        The collate pads short series far enough left for their early dates to be reachable
+        (_training_pad_floor in factory.py).
 
         Returns
         -------
-        window_start : [B]   per-series index sampled from [first_real[b], max_start]
+        window_start : [B]   per-series index in [0, max_start]
         block_len    : int   total span of one fcd_samples block
         """
         B, S, C = available_mask.shape
@@ -324,30 +330,18 @@ class ForkingSequences:
                 f"fcd_samples={fcd_samples} * stride={self.stride} + horizon={H} "
                 f"= block_len={block_len}. Reduce context_len or fcd_samples."
             )
-        
-        if channel_mask is not None:
-            # only consider real channels — set padded channels to 1 so min ignores them
-            padded = (channel_mask == 0).unsqueeze(1).expand_as(available_mask)
-            masked_avail = available_mask.clone()
-            masked_avail[padded] = 1
-            time_mask = masked_avail.min(dim=2).values   # [B, S]
-        else:
-            time_mask = available_mask.min(dim=2).values
 
-        sample_weights = time_mask.float().clone()
-        sample_weights[:, max_start + 1:] = 0.0
-
-        # A series with no real timestep anywhere in [0, max_start] (e.g. a
-        # short, left-padded series where max_start is small and every
-        # candidate start position is itself padding) leaves that row all
-        # zero, which torch.multinomial can't sample from. Fall back to
-        # uniform over [0, max_start] for just that row — same fallback
-        # _homogeneous_sampler already applies, just per-series instead of
-        # batch-wide since each series samples its own window_start here.
+        if loss_mask is None:
+            loss_mask = available_mask
+        sample_weights = self._window_weights(
+            available_mask=available_mask, loss_mask=loss_mask, max_start=max_start,
+            margin=(fcd_samples - 1) * self.stride, horizon=H,
+        )
         zero_rows = sample_weights.sum(dim=1) == 0
         if zero_rows.any():
             fallback = torch.ones(S, device=sample_weights.device)
             fallback[max_start + 1:] = 0.0
+            fallback[:max(0, max_start + 1 - self.stride)] = 0.0
             # torch.where, not `sample_weights[zero_rows] = fallback`: the
             # deterministic index_put_ CUDA kernel mis-broadcasts a 1-D value
             # into a boolean-mask selection and trips an internal assert
@@ -363,6 +357,27 @@ class ForkingSequences:
         ).squeeze(1)
         return window_start, block_len
     
+    def _window_weights(
+        self,
+        available_mask: Tensor,   # [B, S, C]
+        loss_mask: Tensor,        # [B, S, C]
+        max_start: int,
+        margin: int,
+        horizon: int,
+    ) -> Tensor:
+        """[B, S] number of real prediction values of every window start (see
+        _heterogeneous_sampler), 0 after max_start."""
+        S = available_mask.shape[1]
+        n = max_start + 1
+        observed = _real_steps_before(available_mask)
+        scored = _real_steps_before(loss_mask)
+        context_end = self.context_len
+        first_target = self.context_len + margin
+        history = observed[:, context_end:context_end + n] - observed[:, :n]
+        targets = scored[:, first_target + horizon:first_target + horizon + n] - scored[:, first_target:first_target + n]
+        values = targets * (history >= MIN_NORM_OBS)
+        return F.pad(values.sum(dim=2).float(), (0, S - n))
+
     def _sampled_fcds_fixed_context(
         self, 
         batch: Dict[str, Tensor],
@@ -391,6 +406,7 @@ class ForkingSequences:
             channel_mask=channel_mask,
             fcd_samples=fcd_samples,
             horizon=horizon,
+            loss_mask=loss_mask,
         )
         enc_block  = _gather_block(
             src=x_enc_full, 

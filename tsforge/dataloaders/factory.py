@@ -28,6 +28,22 @@ from ._dataset import (
 from ._samplers import HorizonBatchSampler, RandomSourceBatchSampler, SeededItems
 
 
+def _training_pad_floor(lengths: List[int], ctx: int, margin: int, horizon: int, stride: int = 1) -> int:
+    """
+    Minimum length of a training batch: one block (ctx + margin + horizon).
+
+    A series that cannot hold a block whose targets are all real (its length counts the
+    horizon - 1 masked rows at the end) also needs its early dates, on a padded context. The
+    batch then gets enough left padding to forecast from the end of the series' first
+    `horizon` rows on, plus stride - 1 rows so that a block can start at any patch phase.
+    """
+    floor = ctx + margin + horizon
+    short = [T for T in lengths if T < floor + horizon - 1]
+    if short:
+        floor = max(floor + stride - 1, ctx - horizon + max(short))
+    return floor
+
+
 def history_rows(mcfg, horizon: int) -> Optional[int]:
     """
     Rows an eval item keeps before its split: context_len for the model plus norm_window_size
@@ -158,7 +174,7 @@ class DataLoaderFactory:
             # lower-level .unfold() crash.
             fcd_samples = getattr(self.mcfg, "fcd_samples", 1)
             margin = 0 if fcd_samples == -1 else (fcd_samples - 1) * stride
-            min_len = ctx + margin + horizon
+            min_len = _training_pad_floor(lengths, ctx, margin, horizon, stride)
         else:
             # split_size (val_size/test_size) is uniform across the entries
             # feeding this loader (enforced in _make_eval_dataloader). This
