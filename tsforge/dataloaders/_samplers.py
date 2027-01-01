@@ -115,7 +115,7 @@ class HorizonBatchSampler(Sampler):
         return batches
 
     def __iter__(self):
-        rng               = np.random.default_rng(self.seed + self._epoch)
+        rng               = np.random.default_rng(mix_seed(self.seed, self._epoch))
         group_batch_lists = {g: self._group_batches(g, rng) for g in self.groups}
 
         if self.batch_mixing_strategy == "round_robin":
